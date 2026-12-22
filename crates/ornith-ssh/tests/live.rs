@@ -466,3 +466,36 @@ async fn carries_a_lot_of_output_intact() {
     assert!(text.contains("\r\n999999\r\n1000000\r\n"));
     eprintln!("{:.1} MB in {:?}", text.len() as f64 / 1e6, started.elapsed());
 }
+
+#[tokio::test]
+async fn echoes_typing_without_delay() {
+    let server = Server::start();
+    let route = server.route(vec![Stop::Jump(server.endpoint())]);
+    let connection = connect(&route, &server.trust(), |_| {})
+        .await
+        .map_err(|e| e.1)
+        .unwrap();
+    let (mut reader, writer) = open_shell(&connection, 80, 24, "stty raw -echo; echo rea''dy; cat")
+        .await
+        .unwrap();
+    let mut seen = vec![];
+    while !String::from_utf8_lossy(&seen).contains("ready") {
+        let Output::Data(data) = reader.next().await else {
+            panic!("the shell ended")
+        };
+        seen.extend(data);
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mut slowest = Duration::ZERO;
+    for _ in 0..50 {
+        let started = Instant::now();
+        writer.write(b"x".to_vec()).await.unwrap();
+        let Output::Data(data) = reader.next().await else {
+            panic!("the shell ended")
+        };
+        assert!(data.contains(&b'x'));
+        slowest = slowest.max(started.elapsed());
+    }
+    eprintln!("slowest echo {slowest:?}");
+    assert!(slowest < Duration::from_millis(100), "{slowest:?}");
+}
