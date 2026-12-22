@@ -1,14 +1,14 @@
-# Ornit: product requirements
+# Ornith: product requirements
 
 | | |
 |---|---|
 | **Owner** | Brian (brianabdl) |
-| **Status** | Draft, waiting for the owner's review |
+| **Status** | Approved on 22 December 2026 |
 | **Last updated** | 22 December 2026 |
-| **Screens** | [Ornit app design](https://claude.ai/artifact/L6oUXtNeWumy7H6RcKEa3i), page "Refined" |
+| **Screens** | [Ornith app design](https://claude.ai/artifact/L6oUXtNeWumy7H6RcKEa3i), page "Refined" |
 | **Current milestone** | M1, Connect |
 
-This file is the single source of truth for what Ornit does, what is finished and
+This file is the single source of truth for what Ornith does, what is finished and
 what comes next. It changes in the same commit as the work it describes.
 
 **Contents:** [Summary](#1-summary) · [Users](#2-users-and-problems) ·
@@ -19,14 +19,14 @@ what comes next. It changes in the same commit as the work it describes.
 
 ## 1. Summary
 
-Ornit is an SSH client for desktop and phone. It shows the route to every server,
+Ornith is an SSH client for desktop and phone. It shows the route to every server,
 whether that is a direct connection, a jump host, a proxy or a Cloudflare Tunnel, and
 names the exact stop that fails. It needs no account. Later, 12 words sync an encrypted
 vault between devices.
 
 ## 2. Users and problems
 
-| User | Problem today | What Ornit does |
+| User | Problem today | What Ornith does |
 |---|---|---|
 | Developer with a few servers | Addresses, keys and options are spread over config files and notes | Keeps hosts in one list, connects in one action |
 | Self-hoster behind a home router | SSH through Cloudflare needs another tool and a config line on each device | Connects to the tunnel itself |
@@ -53,10 +53,10 @@ vault between devices.
 
 | Measure | Target |
 |---|---|
-| Owner uses Ornit instead of the previous client | 14 days in a row |
+| Owner uses Ornith instead of the previous client | 14 days in a row |
 | Failed connections that name the right stop, in tests | 100% |
 | Cold start to usable host list | Under 1.5 seconds on the owner's Linux machine |
-| Typing delay added by Ornit | Under 16 ms at the 95th percentile |
+| Typing delay added by Ornith | Under 16 ms at the 95th percentile |
 | One million lines of output | Interface keeps responding, no lost output |
 | Private keys or passwords in logs or plain files | None |
 
@@ -170,8 +170,8 @@ port 22. Check that SSH is running there."
 Interface (React)         asks for actions, draws output, never holds a private key
       |
 Core (Rust)
-  ornit-ssh               sign-in, host keys, shells
-  ornit-route             TCP, SOCKS5, HTTP proxy, Cloudflare Tunnel
+  ornith-ssh               sign-in, host keys, shells
+  ornith-route             TCP, SOCKS5, HTTP proxy, Cloudflare Tunnel
       |
 Optional stops            Cloudflare, proxy, jump host
       |
@@ -196,7 +196,7 @@ Done only when its check passes and the work is on `main`.
 
 | Work | Covers | Status | Done when |
 |---|---|---|---|
-| Product requirements | | In progress | The owner approves this document |
+| Product requirements | | Done | The owner approves this document |
 | Route library | ROUTE-1, 3, 4 | In progress | Each kind of stop carries a real SSH session in tests |
 | SSH core | ROUTE-2, 5, 6; AUTH-1 to 4 | In progress | Tests pass against a real OpenSSH server, including refused and changed keys |
 | Desktop shell | SES-4, AUTH-5 | Not started | The app opens on Linux and one million lines stay smooth |
@@ -271,13 +271,13 @@ In progress and the log says why.
 | 22 Dec 2026 | Sync uses 12 generated words, starting in M5 | The app is useful before a server exists |
 | 22 Dec 2026 | Dark neutral theme first, light theme before release | Owner's choice after comparing versions |
 | 22 Dec 2026 | Route library, SSH core and interface stay separate | Each can be replaced or rolled back alone |
+| 22 Dec 2026 | The name is Ornith | Owner's choice; it matches the project folder |
 | 22 Dec 2026 | Progress is tracked here, not in commit messages | Keeps the history technical and readable |
 
 ## 11. Open questions
 
 | Question | Needed by |
 |---|---|
-| Is the name Ornit or Ornith? The app uses Ornit, the folder Ornith | Desktop shell in M1, because it goes into the app ID |
 | Which Cloudflare Tunnel can we test against? | End of M1 |
 | Will the code be public, and under which license? | M4 |
 | Who pays for hosted sync? | M5 |
@@ -288,5 +288,5 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
-| 22 Dec 2026 | Product requirements drafted | Owner review pending | |
+| 22 Dec 2026 | Product requirements approved, name settled as Ornith | Owner | |
 | 22 Dec 2026 | Route library: TCP, SOCKS5, HTTP proxy, Cloudflare Tunnel | 3 HTTP proxy tests; others await the SSH core | |
