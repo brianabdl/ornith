@@ -7,7 +7,7 @@ mod trust;
 
 pub use connect::{Connection, Progress, connect};
 pub use error::Error;
-pub use ornith_route::ServiceToken;
+pub use ornith_route::{RouteError, ServiceToken};
 pub use shell::{Output, ShellReader, ShellWriter, open_shell};
 pub use trust::TrustStore;
 

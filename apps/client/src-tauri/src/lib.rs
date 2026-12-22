@@ -1,0 +1,257 @@
+mod model;
+mod plan;
+mod problem;
+mod sessions;
+mod ssh_config;
+mod store;
+
+use model::Host;
+use ornith_ssh::{Connection, Error, TrustStore};
+use plan::{Missing, Plan, Secrets};
+use problem::Problem;
+use serde::Serialize;
+use sessions::{Input, Sessions};
+use std::sync::{Arc, Mutex};
+use store::HostStore;
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::{Manager, State};
+
+struct App {
+    hosts: Mutex<HostStore>,
+    trust: Arc<TrustStore>,
+    secrets: Mutex<Secrets>,
+    sessions: Sessions,
+}
+
+type Ornith<'a> = State<'a, App>;
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Step {
+    stop: usize,
+    milliseconds: u64,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Ended {
+    /// Missing when the connection dropped instead of the shell finishing.
+    code: Option<u32>,
+}
+
+#[tauri::command]
+fn list_hosts(app: Ornith) -> Vec<Host> {
+    app.hosts.lock().unwrap().all().to_vec()
+}
+
+#[tauri::command]
+fn save_host(app: Ornith, mut host: Host) -> Result<Host, String> {
+    if host.id.is_empty() {
+        host.id = new_id();
+    }
+    host.name = host.name.trim().into();
+    host.address = host.address.trim().into();
+    app.hosts.lock().unwrap().save(host.clone())?;
+    Ok(host)
+}
+
+#[tauri::command]
+fn delete_host(app: Ornith, id: String) -> Result<(), String> {
+    app.hosts.lock().unwrap().delete(&id)
+}
+
+#[derive(Serialize)]
+struct ImportResult {
+    added: usize,
+    notes: Vec<String>,
+}
+
+#[tauri::command]
+fn import_ssh_config(app: Ornith) -> Result<ImportResult, String> {
+    let home = std::env::home_dir().ok_or("Could not find your home folder.")?;
+    let mut store = app.hosts.lock().unwrap();
+    let found = ssh_config::read(&home.join(".ssh/config"), &home, store.all(), new_id);
+    let added = found.hosts.len();
+    store.add_all(found.hosts)?;
+    Ok(ImportResult {
+        added,
+        notes: found.notes,
+    })
+}
+
+/// Keeps a password, passphrase or token until the app quits.
+#[tauri::command]
+fn remember_secret(app: Ornith, key: String, value: String) {
+    app.secrets.lock().unwrap().insert(key, value);
+}
+
+#[tauri::command]
+fn trust_server(app: Ornith, host: String, port: u16, key: String) -> Result<(), String> {
+    app.trust.trust(&host, port, &key).map_err(|e| e.to_string())
+}
+
+fn make_plan(app: &App, host_id: &str) -> Result<Plan, Problem> {
+    let hosts = app.hosts.lock().unwrap();
+    let host = hosts
+        .get(host_id)
+        .ok_or_else(|| Problem::new("This host was deleted", ""))?;
+    let secrets = app.secrets.lock().unwrap();
+    plan::plan(host, |id| hosts.get(id).cloned(), &secrets).map_err(|missing| match missing {
+        Missing::Host => Problem::new("A jump host on this route was deleted", "Edit the route."),
+        Missing::Token { key, hostname } => {
+            Problem::needs_secret(key, format!("Service token secret for {hostname}"))
+        }
+    })
+}
+
+async fn reach(app: &App, plan: &Plan, steps: &Channel<Step>) -> Result<Connection, Problem> {
+    let progress = |p: ornith_ssh::Progress| {
+        let _ = steps.send(Step {
+            stop: p.stop,
+            milliseconds: p.took.as_millis() as u64,
+        });
+    };
+    ornith_ssh::connect(&plan.route, &app.trust, progress)
+        .await
+        .map_err(|(stop, error)| {
+            // Forget a wrong secret, so the next try asks again.
+            if let Error::SignInRefused { .. } = error
+                && let Some(id) = &plan.hosts[stop]
+            {
+                app.secrets.lock().unwrap().remove(&plan::password_key(id));
+            }
+            if let Error::Route(ornith_ssh::RouteError::CloudflareDenied(_)) = error {
+                app.secrets
+                    .lock()
+                    .unwrap()
+                    .retain(|key, _| !key.starts_with("token:"));
+            }
+            Problem::at(plan, stop, error)
+        })
+}
+
+#[tauri::command]
+async fn test_route(app: Ornith<'_>, host_id: String, steps: Channel<Step>) -> Result<(), Problem> {
+    let plan = make_plan(&app, &host_id)?;
+    reach(&app, &plan, &steps).await?.close().await;
+    Ok(())
+}
+
+/// Connects and opens a shell. The interface picks the session's id, so it can also
+/// close a session that is still connecting.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn open_session(
+    app: Ornith<'_>,
+    session: String,
+    host_id: String,
+    columns: u32,
+    rows: u32,
+    steps: Channel<Step>,
+    output: Channel<InvokeResponseBody>,
+    ended: Channel<Ended>,
+) -> Result<(), Problem> {
+    let plan = make_plan(&app, &host_id)?;
+    let first = app
+        .hosts
+        .lock()
+        .unwrap()
+        .get(&host_id)
+        .map(|h| h.on_connect.clone())
+        .unwrap_or_default();
+    let last = plan.route.stops.len();
+    let (live, inbox) = app.sessions.start(&session);
+    let opening = async {
+        let connection = reach(&app, &plan, &steps).await?;
+        let shell = ornith_ssh::open_shell(&connection, columns, rows, &first).await;
+        let (reader, writer) = shell.map_err(|e| Problem::at(&plan, last, e))?;
+        Ok((connection, reader, writer))
+    };
+    let opened = tokio::select! {
+        opened = opening => opened,
+        () = live.closed() => Err(Problem::new("Closed", "")),
+    };
+    let (connection, reader, writer) = match opened {
+        Ok(parts) => parts,
+        Err(problem) => {
+            app.sessions.close(&session);
+            return Err(problem);
+        }
+    };
+
+    let sessions = app.sessions.clone();
+    tauri::async_runtime::spawn(async move {
+        let draw = |bytes| {
+            let _ = output.send(InvokeResponseBody::Raw(bytes));
+        };
+        let code = sessions::run(&live, connection, reader, writer, inbox, draw).await;
+        sessions.close(&session);
+        let _ = ended.send(Ended { code });
+    });
+    Ok(())
+}
+
+// These run one after another on the main thread, which keeps typed text in order.
+
+#[tauri::command]
+fn type_text(app: Ornith, session: &str, text: String) {
+    if let Some(s) = app.sessions.get(session) {
+        s.send(Input::Data(text));
+    }
+}
+
+#[tauri::command]
+fn resize(app: Ornith, session: &str, columns: u32, rows: u32) {
+    if let Some(s) = app.sessions.get(session) {
+        s.send(Input::Resize(columns, rows));
+    }
+}
+
+/// The interface has drawn this many bytes, so more can be read from the server.
+#[tauri::command]
+fn drawn(app: Ornith, session: &str, bytes: usize) {
+    if let Some(s) = app.sessions.get(session) {
+        s.drawn(bytes);
+    }
+}
+
+#[tauri::command]
+fn close_session(app: Ornith, session: &str) {
+    app.sessions.close(session);
+}
+
+fn new_id() -> String {
+    uuid::Uuid::new_v4().to_string()
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .setup(|app| {
+            let data = app.path().app_data_dir()?;
+            let system = std::env::home_dir().map(|home| home.join(".ssh/known_hosts"));
+            app.manage(App {
+                hosts: Mutex::new(HostStore::open(data.join("hosts.json"))?),
+                trust: Arc::new(TrustStore::new(data.join("known_hosts"), system)),
+                secrets: Mutex::default(),
+                sessions: Sessions::default(),
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            list_hosts,
+            save_host,
+            delete_host,
+            import_ssh_config,
+            remember_secret,
+            trust_server,
+            test_route,
+            open_session,
+            type_text,
+            resize,
+            drawn,
+            close_session,
+        ])
+        .run(tauri::generate_context!())
+        .expect("Ornith could not start");
+}
