@@ -6,7 +6,7 @@ use tokio::sync::{Notify, mpsc};
 
 /// Stop reading from the server while this much output is still waiting to be drawn.
 const MAX_WAITING: usize = 1024 * 1024;
-const MAX_BATCH: usize = 128 * 1024;
+const MAX_BATCH: usize = 32 * 1024;
 
 pub enum Input {
     Data(String),
@@ -101,16 +101,21 @@ pub async fn run(
                 Output::Data(data) => data,
                 Output::Ended(code) => return code,
             };
-            // Take whatever else has already arrived, without waiting for more.
+            // Take whatever else has already arrived. While the window is still drawing
+            // earlier output, also wait for more: hundreds of small messages a second
+            // stall the window, while a few large ones do not. An idle window still
+            // gets each typed letter at once.
             let mut ended = None;
             while batch.len() < MAX_BATCH && ended.is_none() {
+                let busy = session.waiting.load(Ordering::Acquire) > 0;
                 tokio::select! {
                     biased;
                     more = reader.next() => match more {
                         Output::Data(data) => batch.extend(data),
                         Output::Ended(code) => ended = Some(code),
                     },
-                    () = std::future::ready(()) => break,
+                    () = session.drawn.notified(), if busy => {}
+                    () = std::future::ready(()), if !busy => break,
                 }
             }
             session.waiting.fetch_add(batch.len(), Ordering::AcqRel);

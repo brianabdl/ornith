@@ -199,18 +199,20 @@ Done only when its check passes and the work is on `main`.
 | Product requirements | | Done | The owner approves this document |
 | Route library | ROUTE-1, 3, 4 | Done | Each kind of stop carries a real SSH session in tests |
 | SSH core | ROUTE-2, 5, 6; AUTH-1 to 4 | Done | Tests pass against a real OpenSSH server, including refused and changed keys |
-| Desktop shell | SES-4, AUTH-5 | In progress | The app opens on the owner's Linux machine and one million lines stay smooth |
+| Desktop shell | SES-4, AUTH-5 | Done | The app opens on the owner's Linux machine and one million lines stay smooth |
 | Hosts screen | HOST-1 to 3 | Done | Hosts survive a restart, import matches `~/.ssh/config` |
 | Session screen | SES-1 to 3 | Done | `vim`, `top` and `tmux` work, and a dropped connection can be reopened |
 | Real tunnel check | ROUTE-4 | Not started | The owner connects through his own Cloudflare Tunnel |
 
 **Known now**
 
-- The app works on Ubuntu with a virtual screen. It has not run on the owner's machine,
-  Windows or macOS yet.
+- The app runs on the owner's CachyOS machine and on Ubuntu. It has not run on Windows
+  or macOS yet.
 - The Cloudflare Tunnel test uses a local stand-in, so a real tunnel is still unproven.
-- Start time and typing delay in the window are not measured yet. The SSH core alone
-  echoes a key in under 2 ms on a local server.
+- `npm run test:window` measures the built app on the owner's machine against a local
+  OpenSSH server: start 0.46 s, typing delay 3 ms, one million lines in 1.3 s with no
+  frame gap over 50 ms. A typed letter reaches the screen at the next frame, up to
+  16 ms later; that wait is the display's, not Ornith's.
 - With `WEBKIT_DISABLE_COMPOSITING_MODE=1` set, the last output can appear late. Do not
   set it.
 
@@ -294,6 +296,8 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
+| 23 Dec 2026 | Fixed: one million lines froze the window for up to 120 ms at the start, because output went out in hundreds of tiny pieces. While the window is busy drawing, output now waits to be sent in larger pieces | `npm run test:window`: longest frame gap 35 to 46 ms, was 94 to 126 ms; typing delay unchanged at 3 ms | |
+| 23 Dec 2026 | Window test: start time, typing delay and one million lines, measured in the built app | Passes 2 runs in a row on the owner's machine | |
 | 22 Dec 2026 | Fixed: Enter on the changed host key warning replaced the trusted key. The safe button now has focus | Repeated in the app; the stored key did not change | `checkpoint/first-connection` |
 | 22 Dec 2026 | Fixed: search put hosts that pass through a match above the match itself | Repeated in the app | `checkpoint/first-connection` |
 | 22 Dec 2026 | Desktop app: hosts, SSH config import, route test, tabs, terminal, reconnect | Used by hand against OpenSSH: jump host, `vim`, `tmux`, paste, resize, dropped connection, restart; 1 million lines in 2.1 s | `checkpoint/first-connection` |
