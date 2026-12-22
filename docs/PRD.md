@@ -210,8 +210,9 @@ Done only when its check passes and the work is on `main`.
   or macOS yet.
 - The Cloudflare Tunnel test uses a local stand-in, so a real tunnel is still unproven.
 - `npm run test:window` measures the built app on the owner's machine against a local
-  OpenSSH server: start 0.46 s, typing delay 3 ms, one million lines in 1.3 s with no
-  frame gap over 50 ms. A typed letter reaches the screen at the next frame, up to
+  OpenSSH server: start 0.46 to 0.70 s, typing delay 3 to 4 ms, one million lines in
+  1.3 to 1.4 s, longest frame gap 35 to 89 ms. The higher figures came while the
+  desktop was indexing files. A typed letter reaches the screen at the next frame, up to
   16 ms later; that wait is the display's, not Ornith's.
 - With `WEBKIT_DISABLE_COMPOSITING_MODE=1` set, the last output can appear late. Do not
   set it.
