@@ -1,0 +1,292 @@
+# Ornit: product requirements
+
+| | |
+|---|---|
+| **Owner** | Brian (brianabdl) |
+| **Status** | Draft, waiting for the owner's review |
+| **Last updated** | 22 December 2026 |
+| **Screens** | [Ornit app design](https://claude.ai/artifact/L6oUXtNeWumy7H6RcKEa3i), page "Refined" |
+| **Current milestone** | M1, Connect |
+
+This file is the single source of truth for what Ornit does, what is finished and
+what comes next. It changes in the same commit as the work it describes.
+
+**Contents:** [Summary](#1-summary) · [Users](#2-users-and-problems) ·
+[Goals](#3-goals) · [Requirements](#4-requirements) · [Experience](#5-experience) ·
+[Technology](#6-technology) · [Milestones and progress](#7-milestones-and-progress) ·
+[How we work](#8-how-we-work) · [Risks](#9-risks) · [Decisions](#10-decisions) ·
+[Open questions](#11-open-questions) · [Progress log](#12-progress-log)
+
+## 1. Summary
+
+Ornit is an SSH client for desktop and phone. It shows the route to every server,
+whether that is a direct connection, a jump host, a proxy or a Cloudflare Tunnel, and
+names the exact stop that fails. It needs no account. Later, 12 words sync an encrypted
+vault between devices.
+
+## 2. Users and problems
+
+| User | Problem today | What Ornit does |
+|---|---|---|
+| Developer with a few servers | Addresses, keys and options are spread over config files and notes | Keeps hosts in one list, connects in one action |
+| Self-hoster behind a home router | SSH through Cloudflare needs another tool and a config line on each device | Connects to the tunnel itself |
+| Engineer behind jump hosts and proxies | "Connection timed out" does not say where | Tests each stop and names the one that failed |
+| Anyone working on several devices | Sync means trusting a company with an account | Syncs data the server cannot read, without an account |
+
+## 3. Goals
+
+### Goals
+
+1. Connect to any reachable server in three actions or fewer from opening the app.
+2. Make routes visible, testable and easy to repair.
+3. Keep keys and passwords unreadable to everyone except the user.
+4. Feel fast and calm enough to replace the user's current client every day.
+
+### Not goals
+
+- RDP, VNC or serial connections.
+- A browser version. It would send SSH traffic through a server we run.
+- Generated or suggested shell commands.
+- Team features before single-user sync is proven.
+
+### How we will know it works
+
+| Measure | Target |
+|---|---|
+| Owner uses Ornit instead of the previous client | 14 days in a row |
+| Failed connections that name the right stop, in tests | 100% |
+| Cold start to usable host list | Under 1.5 seconds on the owner's Linux machine |
+| Typing delay added by Ornit | Under 16 ms at the 95th percentile |
+| One million lines of output | Interface keeps responding, no lost output |
+| Private keys or passwords in logs or plain files | None |
+
+Targets are starting points. They are measured in M1 and corrected here if wrong.
+
+## 4. Requirements
+
+**Must** is needed for the milestone to close. **Should** can move one milestone later
+with a note in [Decisions](#10-decisions).
+
+### Hosts
+
+| ID | Requirement | Priority | Milestone |
+|---|---|---|---|
+| HOST-1 | Add, edit and delete a host: name, address, port, user, group, sign-in | Must | M1 |
+| HOST-2 | Group hosts as Production, Staging or Other, and search them | Must | M1 |
+| HOST-3 | Import hosts from `~/.ssh/config`, including `ProxyJump`, without changing that file | Should | M1 |
+| HOST-4 | Connect by typing `user@host` without saving it | Should | M2 |
+
+### Sessions
+
+| ID | Requirement | Priority | Milestone |
+|---|---|---|---|
+| SES-1 | Interactive shell with 256 colors, true color, resizing, copy and paste | Must | M1 |
+| SES-2 | Several sessions in tabs | Must | M1 |
+| SES-3 | Say when a connection drops, and reconnect in one action | Must | M1 |
+| SES-4 | Large output never freezes the app or loses text | Must | M1 |
+| SES-5 | Split panes and search in output | Should | M2 |
+| SES-6 | Ask before pasting several lines into a production host | Must | M2 |
+
+### Routes
+
+| ID | Requirement | Priority | Milestone |
+|---|---|---|---|
+| ROUTE-1 | Direct connection | Must | M1 |
+| ROUTE-2 | Jump hosts | Must | M1 |
+| ROUTE-3 | SOCKS5 and HTTP proxies | Must | M1 |
+| ROUTE-4 | Cloudflare Tunnel without `cloudflared` on this device: open, or with a service token | Must | M1 |
+| ROUTE-5 | Any order of stops can be combined | Must | M1 |
+| ROUTE-6 | A failure names the stop and suggests what to check | Must | M1 |
+| ROUTE-7 | Visual route editor with a test for each stop | Must | M2 |
+| ROUTE-8 | Cloudflare sign-in through the browser | Must | M2 |
+
+### Sign-in and trust
+
+| ID | Requirement | Priority | Milestone |
+|---|---|---|---|
+| AUTH-1 | SSH agent, key files with or without passphrase, and password | Must | M1 |
+| AUTH-2 | Show the fingerprint of a new server and connect only after approval | Must | M1 |
+| AUTH-3 | Block a changed host key. The safe choice is the default | Must | M1 |
+| AUTH-4 | Read `~/.ssh/known_hosts`, never write to it | Must | M1 |
+| AUTH-5 | Secrets stay in memory until the vault exists, never in a plain file | Must | M1 |
+
+### Files, forwards and snippets
+
+| ID | Requirement | Priority | Milestone |
+|---|---|---|---|
+| FILE-1 | Browse, upload, download, rename and delete beside the terminal | Must | M2 |
+| FWD-1 | Local, remote and SOCKS forwards, listening on `127.0.0.1` by default | Must | M2 |
+| SNIP-1 | Save commands, search them, and paste without running | Must | M2 |
+
+### Vault and sync
+
+| ID | Requirement | Priority | Milestone |
+|---|---|---|---|
+| VAULT-1 | Hosts and secrets encrypted on disk, key held by the system keychain | Must | M3 |
+| VAULT-2 | Encrypted export and import | Must | M3 |
+| SYNC-1 | Sync is optional and unlocked by 12 generated words | Must | M5 |
+| SYNC-2 | Pair by QR code: single use, two minutes, approved on the existing device | Must | M5 |
+| SYNC-3 | Two devices editing offline never lose a change | Must | M5 |
+| SYNC-4 | Removing a device creates new words and a new vault key | Must | M5 |
+| SYNC-5 | The sync server runs from one Docker Compose file | Must | M5 |
+
+### Quality
+
+| ID | Requirement | Priority |
+|---|---|---|
+| QUAL-1 | Private keys never reach the interface code | Must |
+| QUAL-2 | Everything works from the keyboard, with visible focus | Must |
+| QUAL-3 | Text contrast of at least 4.5:1 | Must |
+| QUAL-4 | No analytics or network requests the user did not ask for | Must |
+| QUAL-5 | Dependencies are checked for known security problems before a release | Must |
+
+## 5. Experience
+
+The approved screens decide layout, color and wording. In short: dark neutral grays,
+one main action per screen, and colors that always mean the same thing.
+
+| Color | Meaning |
+|---|---|
+| Blue | Live sessions and the user's own servers |
+| Orange | Production, and paths through outside networks |
+| Red | Failed or risky |
+| Green | Passed or healthy |
+
+The app never shows a control for something that is not built yet.
+
+**Errors** say what happened and what to do next. Example: "No answer from db-prod on
+port 22. Check that SSH is running there."
+
+## 6. Technology
+
+| Part | Choice |
+|---|---|
+| App | Tauri 2, React, TypeScript, xterm.js |
+| Core | Rust, russh 0.65 or newer |
+| Sync server (M5) | Fastify, Prisma, PostgreSQL, Docker |
+| Platforms | Linux, Windows, macOS, then Android and iOS |
+
+```text
+Interface (React)         asks for actions, draws output, never holds a private key
+      |
+Core (Rust)
+  ornit-ssh               sign-in, host keys, shells
+  ornit-route             TCP, SOCKS5, HTTP proxy, Cloudflare Tunnel
+      |
+Optional stops            Cloudflare, proxy, jump host
+      |
+The user's server
+```
+
+## 7. Milestones and progress
+
+Status is one of **Done**, **In progress**, **Not started** or **Blocked**. An item is
+Done only when its check passes and the work is on `main`.
+
+| Milestone | Outcome | Status |
+|---|---|---|
+| M1 Connect | Reach a real server from the app, over any route | In progress |
+| M2 Work | Route editor, files, forwards and snippets | Not started |
+| M3 Protect | Encrypted vault and export | Not started |
+| M4 Release | Signed desktop installers with updates | Not started |
+| M5 Sync | 12 words, pairing and the sync server | Not started |
+| M6 Phones | Android, then iOS | Not started |
+
+### M1 Connect
+
+| Work | Covers | Status | Done when |
+|---|---|---|---|
+| Product requirements | | In progress | The owner approves this document |
+| Route library | ROUTE-1, 3, 4 | In progress | Each kind of stop carries a real SSH session in tests |
+| SSH core | ROUTE-2, 5, 6; AUTH-1 to 4 | In progress | Tests pass against a real OpenSSH server, including refused and changed keys |
+| Desktop shell | SES-4, AUTH-5 | Not started | The app opens on Linux and one million lines stay smooth |
+| Hosts screen | HOST-1 to 3 | Not started | Hosts survive a restart, import matches `~/.ssh/config` |
+| Session screen | SES-1 to 3 | Not started | `vim`, `htop` and `tmux` work, and a dropped connection can be reopened |
+| Real tunnel check | ROUTE-4 | Not started | The owner connects through his own Cloudflare Tunnel |
+
+**Known now:** the route library is on `main` with tests for the HTTP proxy only. The
+SSH core is an unfinished draft on the `ssh-core` branch and does not compile yet.
+Nothing has been tried against a real Cloudflare Tunnel.
+
+### M2 to M6
+
+These get the same breakdown when the milestone before them is close to finished, so
+the plan uses what we learned. Until then the requirements above define their scope.
+
+| Milestone | Closes when |
+|---|---|
+| M2 Work | The owner stops needing another SSH or file transfer app |
+| M3 Protect | No secret is readable on disk, checked by searching the app's files |
+| M4 Release | Clean install and update succeed on Linux, Windows and macOS |
+| M5 Sync | Two devices edit offline and keep every change; an outside review of the encryption is done |
+| M6 Phones | Returning to the app reconnects without retyping anything |
+
+## 8. How we work
+
+### Commits
+
+- One commit is one working change that can be undone alone.
+- The message describes the change, such as "Reject changed host keys". It never
+  carries milestone or step numbers.
+- Messages name no tools and no co-authors.
+- `main` always builds and passes its tests. Unfinished work stays on a branch.
+- A commit that finishes or changes planned work also updates this file.
+
+### Checkpoints and going back
+
+A tag marks each state worth returning to, named after what works, such as
+`checkpoint/ssh-core`. The [progress log](#12-progress-log) lists them.
+
+| Situation | What we do |
+|---|---|
+| One change is wrong | `git revert <commit>` undoes it and keeps the rest |
+| Several related changes are wrong | Revert them together, newest first |
+| A whole direction is wrong | Start a branch from the last good tag and compare before replacing `main` |
+
+History on `main` is never rewritten. After going back, the item returns to
+In progress and the log says why.
+
+### Definition of done
+
+1. The check in the milestone table passes.
+2. New behavior has a test, or a written manual check when it cannot be automated.
+3. Errors on the path tell the user what to do.
+4. This file is up to date.
+
+## 9. Risks
+
+| Risk | Effect | Response |
+|---|---|---|
+| Cloudflare changes how its client connects. It has no published specification for other clients | Tunnels stop working | Check against a real tunnel in M1; keep an installed `cloudflared` as the desktop fallback |
+| The Linux webview draws large output slowly | The terminal feels worse than the current one | Measure in M1 before building more screens; Electron with the same core is the fallback |
+| Security problems in dependencies | Servers or keys exposed | Follow russh releases; check dependencies before each release |
+| Mistakes in our own encryption design | Vault readable by others | Standard building blocks only; outside review before public sync |
+| Scope grows | Nothing ships | New ideas go to open questions, not into the current milestone |
+
+## 10. Decisions
+
+| Date | Decision | Why |
+|---|---|---|
+| 22 Dec 2026 | No accounts, email or passwords | Nothing personal to store or leak |
+| 22 Dec 2026 | Sync uses 12 generated words, starting in M5 | The app is useful before a server exists |
+| 22 Dec 2026 | Dark neutral theme first, light theme before release | Owner's choice after comparing versions |
+| 22 Dec 2026 | Route library, SSH core and interface stay separate | Each can be replaced or rolled back alone |
+| 22 Dec 2026 | Progress is tracked here, not in commit messages | Keeps the history technical and readable |
+
+## 11. Open questions
+
+| Question | Needed by |
+|---|---|
+| Is the name Ornit or Ornith? The app uses Ornit, the folder Ornith | Desktop shell in M1, because it goes into the app ID |
+| Which Cloudflare Tunnel can we test against? | End of M1 |
+| Will the code be public, and under which license? | M4 |
+| Who pays for hosted sync? | M5 |
+
+## 12. Progress log
+
+Newest first. Each entry says what changed and how it was checked.
+
+| Date | Change | Checked by | Checkpoint |
+|---|---|---|---|
+| 22 Dec 2026 | Product requirements drafted | Owner review pending | |
+| 22 Dec 2026 | Route library: TCP, SOCKS5, HTTP proxy, Cloudflare Tunnel | 3 HTTP proxy tests; others await the SSH core | |
