@@ -6,11 +6,7 @@
 //
 // Needs tauri-driver (`cargo install tauri-driver --locked`), WebKitWebDriver,
 // sshd and ssh-keygen. Your own hosts and trusted keys are not touched.
-import { execFileSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
-import { tmpdir, userInfo } from "node:os";
-import { join, resolve } from "node:path";
+import { launch, sleep } from "./harness.mjs";
 
 /** The targets from docs/PRD.md, "How we will know it works". */
 const TARGETS = { startMs: 1500, typingMs: 16, frameGapMs: 100 };
@@ -18,107 +14,13 @@ const LINES = 1_000_000;
 // `seq` prints this many bytes, and the terminal turns each newline into CRLF.
 const SEQ_BYTES = 6_888_896 + LINES;
 
-const app = resolve(process.argv[2] ?? new URL("../../../target/release/ornith", import.meta.url).pathname);
-const dir = mkdtempSync(join(tmpdir(), "ornith-window-"));
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () =>
-  new Promise((r) => {
-    const s = createServer().listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => r(port));
-    });
-  });
-
-function keygen(name) {
-  execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(dir, name)]);
-  return join(dir, name);
-}
-
-// A server that only lets in a key made for this run.
-const hostKey = keygen("host");
-const userKey = keygen("user");
-writeFileSync(join(dir, "allowed"), readFileSync(`${userKey}.pub`));
-const port = await freePort();
-writeFileSync(
-  join(dir, "sshd"),
-  [
-    `Port ${port}`, "ListenAddress 127.0.0.1", `HostKey ${hostKey}`, `AuthorizedKeysFile ${join(dir, "allowed")}`,
-    "PasswordAuthentication no", "KbdInteractiveAuthentication no", "StrictModes no", "PidFile none", "UsePAM no", "",
-  ].join("\n"),
-);
-const sshd = spawn("/usr/sbin/sshd", ["-D", "-e", "-f", join(dir, "sshd")], { stdio: "ignore" });
-
-// The app keeps its data under XDG_DATA_HOME, so it starts with only this host.
-const data = join(dir, "data");
-mkdirSync(join(data, "id.my.brianabdl.ornith"), { recursive: true });
-writeFileSync(
-  join(data, "id.my.brianabdl.ornith", "hosts.json"),
-  JSON.stringify({
-    version: 1,
-    hosts: [{
-      id: "local", name: "local", address: "127.0.0.1", port, user: userInfo().username, group: "other",
-      signIn: { type: "key", path: userKey }, route: [], onConnect: "",
-    }],
-  }),
-);
-
-const driverPort = await freePort();
-const driver = spawn("tauri-driver", ["--port", String(driverPort)], {
-  stdio: "ignore",
-  env: { ...process.env, XDG_DATA_HOME: data },
+const { started, run, until, find, click, type, close } = await launch({
+  app: process.argv[2],
+  hosts: ({ port, key }) => [{
+    id: "local", name: "local", address: "127.0.0.1", port, user: "", group: "other",
+    signIn: { type: "key", path: key }, route: [], onConnect: "",
+  }],
 });
-driver.on("error", () => {
-  console.error("tauri-driver was not found. Install it with: cargo install tauri-driver --locked");
-  process.exit(2);
-});
-process.on("exit", () => {
-  driver.kill();
-  sshd.kill();
-  rmSync(dir, { recursive: true, force: true });
-});
-
-const base = `http://127.0.0.1:${driverPort}`;
-async function wd(method, path, body) {
-  for (let tries = 0; ; tries++) {
-    try {
-      const response = await fetch(base + path, {
-        method,
-        headers: { "content-type": "application/json" },
-        body: body && JSON.stringify(body),
-      });
-      const { value } = await response.json();
-      if (value?.error) throw new Error(`${path}: ${value.error}: ${value.message}`);
-      return value;
-    } catch (e) {
-      // The driver takes a moment to start listening.
-      if (e.cause?.code !== "ECONNREFUSED" || tries > 50) throw e;
-      await sleep(100);
-    }
-  }
-}
-
-const started = performance.now();
-const { sessionId } = await wd("POST", "/session", {
-  capabilities: { alwaysMatch: { "tauri:options": { application: app } } },
-});
-const at = (path) => `/session/${sessionId}${path}`;
-const run = (script, ...args) => wd("POST", at("/execute/sync"), { script, args });
-async function until(check, ms, what) {
-  const end = performance.now() + ms;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (performance.now() > end) throw new Error(`Timed out waiting for ${what}`);
-    await sleep(20);
-  }
-}
-const find = (css) =>
-  until(async () => {
-    const [found] = await wd("POST", at("/elements"), { using: "css selector", value: css });
-    return found && Object.values(found)[0];
-  }, 10_000, css);
-const click = async (css) => wd("POST", at(`/element/${await find(css)}/click`), {});
-const type = (element, text) => wd("POST", at(`/element/${element}/value`), { text });
 const seen = (script, ms, what) => until(() => run(`const w = window.__watch; return ${script}`), ms, what);
 
 const results = {};
@@ -189,7 +91,7 @@ try {
   console.error(e.message);
   failed = true;
 } finally {
-  await wd("DELETE", at("")).catch(() => {});
+  await close();
 }
 
 const checks = [
