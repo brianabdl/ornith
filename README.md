@@ -36,3 +36,13 @@ passphrases and tokens stay in memory until you quit.
 ## Tests
 
 `cargo test --workspace` needs `sshd`, `ssh-keygen` and `ssh-agent` installed.
+
+`npm run test:window` in `apps/client` opens the built app against a throwaway
+OpenSSH server and checks start time, typing delay and one million lines of output.
+It needs a desktop session, `WebKitWebDriver` and `tauri-driver`:
+
+```sh
+cargo install tauri-driver --locked
+npm run tauri build -- --no-bundle
+npm run test:window
+```
