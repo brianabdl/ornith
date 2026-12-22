@@ -3,6 +3,9 @@ name = "ornith"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Ornith desktop app: an SSH client that shows the route to every server"
 publish.workspace = true
 
 [lib]

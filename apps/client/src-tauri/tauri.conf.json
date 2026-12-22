@@ -27,9 +27,27 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "rpm", "appimage", "nsis", "dmg"],
+    "targets": [
+      "deb",
+      "rpm",
+      "appimage",
+      "nsis",
+      "dmg"
+    ],
+    "publisher": "brianabdl",
+    "copyright": "Copyright 2026 brianabdl",
+    "license": "Apache-2.0",
+    "licenseFile": "../../../LICENSE",
+    "homepage": "https://github.com/brianabdl/ornith",
     "category": "DeveloperTool",
     "shortDescription": "An SSH client that shows the route",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
+    "longDescription": "Ornith is an SSH client that shows how it reaches each server: directly, through a jump host, a SOCKS5 or HTTP proxy, or a Cloudflare Tunnel. When a connection fails, it names the stop that failed. No account and no sign-up.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
   }
 }

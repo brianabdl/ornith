@@ -3,6 +3,9 @@ name = "ornith-route"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Ways to reach a server for Ornith: TCP, SOCKS5, HTTP proxy and Cloudflare Tunnel"
 publish.workspace = true
 
 [dependencies]

@@ -3,6 +3,9 @@ name = "ornith-ssh"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "SSH sign-in, host key checks and shells over any Ornith route"
 publish.workspace = true
 
 [dependencies]
