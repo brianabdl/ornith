@@ -8,11 +8,11 @@ use crate::websocket::WebSocketBytes;
 use crate::{BoxTransport, RouteError};
 use std::fmt;
 use std::sync::Arc;
-use tokio_rustls::rustls::{self, pki_types::ServerName, ClientConfig, RootCertStore};
 use tokio_rustls::TlsConnector;
-use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use tokio_tungstenite::tungstenite::http::{header, HeaderMap, HeaderValue, StatusCode};
+use tokio_rustls::rustls::{self, ClientConfig, RootCertStore, pki_types::ServerName};
 use tokio_tungstenite::tungstenite::Error as WsError;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::{HeaderMap, HeaderValue, StatusCode, header};
 
 #[derive(Clone)]
 pub struct ServiceToken {

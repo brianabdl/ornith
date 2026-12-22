@@ -10,3 +10,8 @@ What it does, what is finished and what is next: [docs/PRD.md](docs/PRD.md).
 | Folder | Holds |
 |---|---|
 | `crates/ornith-route` | Ways to reach a server: TCP, SOCKS5, HTTP proxy, Cloudflare Tunnel |
+| `crates/ornith-ssh` | Sign-in, host key checks and shells over any route |
+
+## Tests
+
+`cargo test --workspace` needs `sshd`, `ssh-keygen` and `ssh-agent` installed.

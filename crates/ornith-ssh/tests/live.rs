@@ -1,0 +1,468 @@
+//! Runs every kind of route against a real OpenSSH server on this machine.
+
+use ornith_ssh::*;
+use std::fs;
+use std::net::TcpListener as StdListener;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional};
+use tokio::net::{TcpListener, TcpStream};
+
+struct Server {
+    process: Child,
+    port: u16,
+    dir: tempfile::TempDir,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+fn free_port() -> u16 {
+    StdListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+fn keygen(path: PathBuf, passphrase: &str) -> PathBuf {
+    let _ = fs::remove_file(&path);
+    let made = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", passphrase, "-f"])
+        .arg(&path)
+        .status();
+    assert!(made.expect("ssh-keygen is needed for these tests").success());
+    path
+}
+
+impl Server {
+    fn start() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let host_key = keygen(dir.path().join("host"), "");
+        let plain = keygen(dir.path().join("plain"), "");
+        let locked = keygen(dir.path().join("locked"), "open sesame");
+        let allowed = [plain, locked].map(|k| fs::read_to_string(k.with_extension("pub")).unwrap());
+        fs::write(dir.path().join("allowed"), allowed.concat()).unwrap();
+        let port = free_port();
+        let config = format!(
+            "Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nAuthorizedKeysFile {}\n\
+             PasswordAuthentication no\nKbdInteractiveAuthentication no\nStrictModes no\n\
+             PidFile none\nUsePAM no\nPermitRootLogin yes\n",
+            host_key.display(),
+            dir.path().join("allowed").display()
+        );
+        fs::write(dir.path().join("config"), config).unwrap();
+        #[allow(clippy::zombie_processes, reason = "Drop waits for it")]
+        let process = Command::new("/usr/sbin/sshd")
+            .args(["-D", "-e", "-f"])
+            .arg(dir.path().join("config"))
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("an OpenSSH server is needed for these tests");
+        for _ in 0..100 {
+            if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                return Self { process, port, dir };
+            }
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        panic!("sshd did not start");
+    }
+
+    fn endpoint(&self) -> Endpoint {
+        Endpoint {
+            name: "test".into(),
+            host: "127.0.0.1".into(),
+            port: self.port,
+            user: String::from_utf8(Command::new("whoami").output().unwrap().stdout)
+                .unwrap()
+                .trim()
+                .into(),
+            auth: Auth::Key {
+                path: self.dir.path().join("plain"),
+                passphrase: None,
+            },
+        }
+    }
+
+    fn empty_trust(&self) -> Arc<TrustStore> {
+        Arc::new(TrustStore::new(self.dir.path().join("trusted"), None))
+    }
+
+    fn trust(&self) -> Arc<TrustStore> {
+        let trust = self.empty_trust();
+        let key = fs::read_to_string(self.dir.path().join("host.pub")).unwrap();
+        trust.trust("127.0.0.1", self.port, &key).unwrap();
+        trust
+    }
+
+    fn route(&self, stops: Vec<Stop>) -> Route {
+        Route {
+            stops,
+            target: self.endpoint(),
+        }
+    }
+}
+
+/// Runs `command` in a shell and returns everything it printed.
+async fn run(connection: &Connection, command: &str) -> String {
+    let (mut reader, _writer) = open_shell(connection, 100, 30, &format!("{command}; exit 7"))
+        .await
+        .unwrap();
+    let mut seen = vec![];
+    loop {
+        match reader.next().await {
+            Output::Data(data) => seen.extend(data),
+            Output::Ended(code) => {
+                assert_eq!(code, Some(7));
+                return String::from_utf8_lossy(&seen).into_owned();
+            }
+        }
+    }
+}
+
+async fn works(server: &Server, stops: Vec<Stop>) {
+    let route = server.route(stops);
+    let mut seen = vec![];
+    let connection = connect(&route, &server.trust(), |p| seen.push(p.stop))
+        .await
+        .unwrap();
+    assert_eq!(seen, (0..=route.stops.len()).collect::<Vec<_>>());
+    assert!(run(&connection, "echo $((6*7))fish").await.contains("42fish"));
+    connection.close().await;
+}
+
+/// Accepts connections forever, handing each to `serve`.
+async fn listen<F, Fut>(serve: F) -> u16
+where
+    F: Fn(TcpStream) -> Fut + Send + 'static,
+    Fut: Future<Output = ()> + Send + 'static,
+{
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(serve(stream));
+        }
+    });
+    port
+}
+
+async fn socks_proxy() -> u16 {
+    listen(|mut s| async move {
+        let mut b = [0; 262];
+        s.read_exact(&mut b[..2]).await.unwrap();
+        let methods = b[1] as usize;
+        s.read_exact(&mut b[..methods]).await.unwrap();
+        s.write_all(&[5, 0]).await.unwrap();
+        s.read_exact(&mut b[..4]).await.unwrap();
+        let host = match b[3] {
+            1 => {
+                s.read_exact(&mut b[..4]).await.unwrap();
+                std::net::Ipv4Addr::new(b[0], b[1], b[2], b[3]).to_string()
+            }
+            3 => {
+                let n = s.read_u8().await.unwrap() as usize;
+                s.read_exact(&mut b[..n]).await.unwrap();
+                String::from_utf8(b[..n].to_vec()).unwrap()
+            }
+            other => panic!("address type {other}"),
+        };
+        let port = s.read_u16().await.unwrap();
+        let mut out = TcpStream::connect((host, port)).await.unwrap();
+        s.write_all(&[5, 0, 0, 1, 0, 0, 0, 0, 0, 0]).await.unwrap();
+        let _ = copy_bidirectional(&mut s, &mut out).await;
+    })
+    .await
+}
+
+async fn http_proxy() -> u16 {
+    listen(|mut s| async move {
+        let mut head = vec![];
+        while !head.ends_with(b"\r\n\r\n") {
+            head.push(s.read_u8().await.unwrap());
+        }
+        let head = String::from_utf8(head).unwrap();
+        let target = head.split(' ').nth(1).unwrap().to_string();
+        let mut out = TcpStream::connect(target).await.unwrap();
+        s.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            .await
+            .unwrap();
+        let _ = copy_bidirectional(&mut s, &mut out).await;
+    })
+    .await
+}
+
+/// Behaves like a tunnel hostname: WebSocket in, SSH out, with an optional sign-in.
+async fn tunnel(ssh: u16, needs_token: bool) -> u16 {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+    use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+    listen(move |s| async move {
+        #[allow(clippy::result_large_err)]
+        let check = |request: &Request, response: Response| {
+            let sent = |n: &str| {
+                request
+                    .headers()
+                    .get(n)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+            };
+            let good = sent("cf-access-client-id") == "id" && sent("cf-access-client-secret") == "hush";
+            if !needs_token || good {
+                return Ok(response);
+            }
+            let mut login = ErrorResponse::new(None);
+            *login.status_mut() = tokio_tungstenite::tungstenite::http::StatusCode::FOUND;
+            let to = "https://team.example.com/cdn-cgi/access/login/ssh.example.com";
+            login.headers_mut().insert("location", to.parse().unwrap());
+            Err(login)
+        };
+        let Ok(socket) = tokio_tungstenite::accept_hdr_async(s, check).await else {
+            return;
+        };
+        let (mut to_user, mut from_user) = socket.split();
+        let (mut read, mut write) = TcpStream::connect(("127.0.0.1", ssh)).await.unwrap().into_split();
+        tokio::spawn(async move {
+            while let Some(Ok(Message::Binary(data))) = from_user.next().await {
+                if write.write_all(&data).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let mut buf = vec![0; 16 * 1024];
+        while let Ok(n @ 1..) = read.read(&mut buf).await {
+            if to_user
+                .send(Message::Binary(buf[..n].to_vec().into()))
+                .await
+                .is_err()
+            {
+                break;
+            }
+        }
+    })
+    .await
+}
+
+fn token(secret: &str) -> Option<ServiceToken> {
+    Some(ServiceToken {
+        id: "id".into(),
+        secret: secret.into(),
+    })
+}
+
+#[tokio::test]
+async fn direct() {
+    works(&Server::start(), vec![]).await;
+}
+
+#[tokio::test]
+async fn through_a_jump_host() {
+    let server = Server::start();
+    works(&server, vec![Stop::Jump(server.endpoint())]).await;
+}
+
+#[tokio::test]
+async fn through_a_socks5_proxy() {
+    let port = socks_proxy().await;
+    works(
+        &Server::start(),
+        vec![Stop::Socks5 {
+            host: "127.0.0.1".into(),
+            port,
+        }],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn through_an_http_proxy() {
+    let port = http_proxy().await;
+    works(
+        &Server::start(),
+        vec![Stop::HttpProxy {
+            host: "127.0.0.1".into(),
+            port,
+        }],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn through_a_tunnel() {
+    let server = Server::start();
+    let port = tunnel(server.port, true).await;
+    works(
+        &server,
+        vec![Stop::LocalTunnel {
+            port,
+            token: token("hush"),
+        }],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn through_a_proxy_then_a_tunnel_then_a_jump_host() {
+    let server = Server::start();
+    let tunnel = tunnel(server.port, false).await;
+    let stops = vec![
+        Stop::Socks5 {
+            host: "127.0.0.1".into(),
+            port: socks_proxy().await,
+        },
+        Stop::LocalTunnel {
+            port: tunnel,
+            token: None,
+        },
+        Stop::Jump(server.endpoint()),
+    ];
+    works(&server, stops).await;
+}
+
+async fn fails(server: &Server, stops: Vec<Stop>) -> (usize, Error) {
+    connect(&server.route(stops), &server.trust(), |_| {})
+        .await
+        .err()
+        .expect("should fail")
+}
+
+#[tokio::test]
+async fn says_when_the_tunnel_wants_a_sign_in() {
+    let server = Server::start();
+    let port = tunnel(server.port, true).await;
+    let (stop, e) = fails(&server, vec![Stop::LocalTunnel { port, token: None }]).await;
+    assert_eq!(
+        (stop, e.to_string().as_str()),
+        (0, "localhost needs a Cloudflare sign-in")
+    );
+    let (_, e) = fails(
+        &server,
+        vec![Stop::LocalTunnel {
+            port,
+            token: token("wrong"),
+        }],
+    )
+    .await;
+    assert!(e.to_string().contains("did not accept the service token"));
+}
+
+#[tokio::test]
+async fn names_the_stop_that_failed() {
+    let server = Server::start();
+    let mut route = server.route(vec![Stop::Jump(server.endpoint())]);
+    route.target.port = free_port();
+    let (stop, e) = connect(&route, &server.trust(), |_| {}).await.err().unwrap();
+    assert_eq!(stop, 1);
+    assert!(
+        e.to_string().starts_with("no answer from 127.0.0.1 on port"),
+        "{e}"
+    );
+}
+
+#[tokio::test]
+async fn asks_about_a_new_server_and_remembers_the_answer() {
+    let server = Server::start();
+    let trust = server.empty_trust();
+    let (_, e) = connect(&server.route(vec![]), &trust, |_| {})
+        .await
+        .err()
+        .unwrap();
+    let Error::HostKeyUnknown {
+        host,
+        port,
+        key,
+        fingerprint,
+    } = e
+    else {
+        panic!("{e}")
+    };
+    assert!(fingerprint.starts_with("SHA256:"));
+    trust.trust(&host, port, &key).unwrap();
+    connect(&server.route(vec![]), &trust, |_| {})
+        .await
+        .map_err(|e| e.1)
+        .unwrap();
+}
+
+#[tokio::test]
+async fn blocks_a_changed_host_key_until_it_is_replaced() {
+    let server = Server::start();
+    let trust = server.trust();
+    let other = keygen(server.dir.path().join("other"), "");
+    let other = fs::read_to_string(other.with_extension("pub")).unwrap();
+    trust.trust("127.0.0.1", server.port, &other).unwrap();
+    let (_, e) = connect(&server.route(vec![]), &trust, |_| {})
+        .await
+        .err()
+        .unwrap();
+    let Error::HostKeyChanged {
+        host,
+        port,
+        key,
+        fingerprint,
+        trusted,
+    } = e
+    else {
+        panic!("{e}")
+    };
+    assert_eq!(trusted.len(), 1);
+    assert_ne!(trusted[0], fingerprint);
+    trust.trust(&host, port, &key).unwrap();
+    connect(&server.route(vec![]), &trust, |_| {})
+        .await
+        .map_err(|e| e.1)
+        .unwrap();
+}
+
+#[tokio::test]
+async fn opens_a_locked_key_only_with_its_passphrase() {
+    let server = Server::start();
+    let mut route = server.route(vec![]);
+    for (given, works) in [(None, false), (Some("wrong"), false), (Some("open sesame"), true)] {
+        let passphrase = given.map(Secret::new);
+        route.target.auth = Auth::Key {
+            path: server.dir.path().join("locked"),
+            passphrase,
+        };
+        match connect(&route, &server.trust(), |_| {}).await {
+            Ok(_) => assert!(works, "{given:?}"),
+            Err((_, e)) => assert!(
+                !works && matches!(e, Error::NeedsPassphrase { .. }),
+                "{given:?} {e}"
+            ),
+        }
+    }
+}
+
+#[tokio::test]
+async fn reports_a_refused_sign_in() {
+    let server = Server::start();
+    let mut route = server.route(vec![]);
+    route.target.auth = Auth::Key {
+        path: server.dir.path().join("host"),
+        passphrase: None,
+    };
+    let (_, e) = connect(&route, &server.trust(), |_| {}).await.err().unwrap();
+    assert!(matches!(e, Error::SignInRefused { .. }), "{e}");
+}
+
+#[tokio::test]
+async fn carries_a_lot_of_output_intact() {
+    let server = Server::start();
+    let port = tunnel(server.port, false).await;
+    let route = server.route(vec![Stop::LocalTunnel { port, token: None }]);
+    let connection = connect(&route, &server.trust(), |_| {})
+        .await
+        .map_err(|e| e.1)
+        .unwrap();
+    let started = Instant::now();
+    let text = run(&connection, "seq 1 1000000").await;
+    assert!(text.contains("\r\n999999\r\n1000000\r\n"));
+    eprintln!("{:.1} MB in {:?}", text.len() as f64 / 1e6, started.elapsed());
+}

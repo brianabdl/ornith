@@ -7,7 +7,7 @@ mod cloudflare;
 mod http_proxy;
 mod websocket;
 
-pub use cloudflare::{cloudflare, cloudflare_without_tls, ServiceToken};
+pub use cloudflare::{ServiceToken, cloudflare, cloudflare_without_tls};
 pub use http_proxy::http_connect;
 
 use std::io;

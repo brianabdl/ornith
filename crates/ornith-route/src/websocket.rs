@@ -2,10 +2,10 @@ use bytes::{Buf, Bytes};
 use futures_util::{Sink, Stream};
 use std::io;
 use std::pin::Pin;
-use std::task::{ready, Context, Poll};
+use std::task::{Context, Poll, ready};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::{Error, Message};
 
 /// Makes a WebSocket look like an ordinary byte stream, one binary message per write.
 pub struct WebSocketBytes<S> {
