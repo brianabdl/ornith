@@ -15,7 +15,7 @@ What it does, what is finished and what is next: [docs/PRD.md](docs/PRD.md).
 
 ## Run it
 
-Needs Rust 1.90 or newer, Node 22 or newer, and on Linux the system webview.
+Needs Rust 1.95 or newer, Node 22 or newer, and on Linux the system webview.
 
 ```sh
 # Arch and CachyOS

@@ -58,11 +58,9 @@ impl Session {
     }
 
     pub fn drawn(&self, bytes: usize) {
-        let _ = self
-            .waiting
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                Some(n.saturating_sub(bytes))
-            });
+        let _ = self.waiting.try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            Some(n.saturating_sub(bytes))
+        });
         self.drawn.notify_one();
     }
 

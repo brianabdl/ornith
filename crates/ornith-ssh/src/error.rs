@@ -29,8 +29,15 @@ pub enum Error {
     Timeout(String),
     #[error(transparent)]
     Route(#[from] RouteError),
+    /// Boxed: the SSH library's error is far larger than every other kind.
     #[error(transparent)]
-    Ssh(#[from] russh::Error),
+    Ssh(Box<russh::Error>),
     #[error("could not update the trusted keys: {0}")]
     Trust(std::io::Error),
+}
+
+impl From<russh::Error> for Error {
+    fn from(error: russh::Error) -> Self {
+        Self::Ssh(Box::new(error))
+    }
 }

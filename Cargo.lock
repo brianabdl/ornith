@@ -2766,7 +2766,6 @@ dependencies = [
  "ornith-route",
  "rand",
  "russh",
- "serde",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
