@@ -4,8 +4,8 @@
 |---|---|
 | **Owner** | Brian (brianabdl) |
 | **Status** | Approved on 22 December 2026 |
-| **Last updated** | 22 December 2026 |
-| **Screens** | [Ornith app design](https://claude.ai/artifact/L6oUXtNeWumy7H6RcKEa3i), page "Refined" |
+| **Last updated** | 23 December 2026 |
+| **Screens** | [docs/screenshots](screenshots), taken from the app by `npm run screenshots` |
 | **Current milestone** | M1, Connect |
 
 This file is the single source of truth for what Ornith does, what is finished and
@@ -280,6 +280,8 @@ In progress and the log says why.
 | 22 Dec 2026 | Sync uses 12 generated words, starting in M5 | The app is useful before a server exists |
 | 22 Dec 2026 | Dark neutral theme first, light theme before release | Owner's choice after comparing versions |
 | 22 Dec 2026 | Route library, SSH core and interface stay separate | Each can be replaced or rolled back alone |
+| 23 Dec 2026 | The code is public under the Apache License 2.0 | Owner's choice; permissive, with a patent grant |
+| 23 Dec 2026 | Preview installers for Linux, Windows and macOS are built by CI from version tags, unsigned until M4 | People can try Ornith before signing is set up |
 | 22 Dec 2026 | The name is Ornith | Owner's choice; it matches the project folder |
 | 22 Dec 2026 | Progress is tracked here, not in commit messages | Keeps the history technical and readable |
 
@@ -288,7 +290,6 @@ In progress and the log says why.
 | Question | Needed by |
 |---|---|
 | Which Cloudflare Tunnel can we test against? | End of M1 |
-| Will the code be public, and under which license? | M4 |
 | Who pays for hosted sync? | M5 |
 
 ## 12. Progress log
@@ -297,6 +298,7 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
+| 23 Dec 2026 | Public repository: license, CI on Linux, Windows and macOS, release builds from tags, screenshots, contribution and security guides | `.deb`, `.rpm` and AppImage built and started on the owner's machine; CI results on GitHub | |
 | 23 Dec 2026 | Fixed: one million lines froze the window for up to 120 ms at the start, because output went out in hundreds of tiny pieces. While the window is busy drawing, output now waits to be sent in larger pieces | `npm run test:window`: longest frame gap 35 to 46 ms, was 94 to 126 ms; typing delay unchanged at 3 ms | |
 | 23 Dec 2026 | Window test: start time, typing delay and one million lines, measured in the built app | Passes 2 runs in a row on the owner's machine | |
 | 22 Dec 2026 | Fixed: Enter on the changed host key warning replaced the trusted key. The safe button now has focus | Repeated in the app; the stored key did not change | `checkpoint/first-connection` |

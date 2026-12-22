@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in Ornith does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a security problem? Do not file it here. See SECURITY.md.
+        Leave out real hostnames, usernames and keys if you would rather not share them.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: route
+    attributes:
+      label: Route
+      description: How the host is reached, for example "jump host, then Cloudflare Tunnel". Paste the error Ornith showed, if any.
+  - type: input
+    id: version
+    attributes:
+      label: Ornith version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system
+      placeholder: Ubuntu 24.04, Windows 11, macOS 15
+    validations:
+      required: true

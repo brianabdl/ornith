@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest something Ornith should do
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Check the requirements in docs/PRD.md first; it may already be planned for a later milestone.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea
+      description: How you imagine Ornith could help.
