@@ -199,13 +199,20 @@ Done only when its check passes and the work is on `main`.
 | Product requirements | | Done | The owner approves this document |
 | Route library | ROUTE-1, 3, 4 | Done | Each kind of stop carries a real SSH session in tests |
 | SSH core | ROUTE-2, 5, 6; AUTH-1 to 4 | Done | Tests pass against a real OpenSSH server, including refused and changed keys |
-| Desktop shell | SES-4, AUTH-5 | Not started | The app opens on Linux and one million lines stay smooth |
-| Hosts screen | HOST-1 to 3 | Not started | Hosts survive a restart, import matches `~/.ssh/config` |
-| Session screen | SES-1 to 3 | Not started | `vim`, `htop` and `tmux` work, and a dropped connection can be reopened |
+| Desktop shell | SES-4, AUTH-5 | In progress | The app opens on the owner's Linux machine and one million lines stay smooth |
+| Hosts screen | HOST-1 to 3 | Done | Hosts survive a restart, import matches `~/.ssh/config` |
+| Session screen | SES-1 to 3 | Done | `vim`, `top` and `tmux` work, and a dropped connection can be reopened |
 | Real tunnel check | ROUTE-4 | Not started | The owner connects through his own Cloudflare Tunnel |
 
-**Known now:** every route type works against a real OpenSSH server in tests. The
-Cloudflare Tunnel test uses a local stand-in, so a real tunnel is still unproven.
+**Known now**
+
+- The app works on Ubuntu with a virtual screen. It has not run on the owner's machine,
+  Windows or macOS yet.
+- The Cloudflare Tunnel test uses a local stand-in, so a real tunnel is still unproven.
+- Start time and typing delay in the window are not measured yet. The SSH core alone
+  echoes a key in under 2 ms on a local server.
+- With `WEBKIT_DISABLE_COMPOSITING_MODE=1` set, the last output can appear late. Do not
+  set it.
 
 ### M2 to M6
 
@@ -287,6 +294,9 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
+| 22 Dec 2026 | Fixed: Enter on the changed host key warning replaced the trusted key. The safe button now has focus | Repeated in the app; the stored key did not change | `checkpoint/first-connection` |
+| 22 Dec 2026 | Fixed: search put hosts that pass through a match above the match itself | Repeated in the app | `checkpoint/first-connection` |
+| 22 Dec 2026 | Desktop app: hosts, SSH config import, route test, tabs, terminal, reconnect | Used by hand against OpenSSH: jump host, `vim`, `tmux`, paste, resize, dropped connection, restart; 1 million lines in 2.1 s | `checkpoint/first-connection` |
 | 22 Dec 2026 | SSH core: sign-in, host key checks, shells and combined routes | 19 tests with OpenSSH and a small password server; 1 million lines through a tunnel arrive intact | `checkpoint/ssh-core` |
 | 22 Dec 2026 | Product requirements approved, name settled as Ornith | Owner | |
 | 22 Dec 2026 | Route library: TCP, SOCKS5, HTTP proxy, Cloudflare Tunnel | 3 HTTP proxy tests; others await the SSH core | |

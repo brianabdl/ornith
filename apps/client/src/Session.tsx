@@ -1,0 +1,209 @@
+import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { FitAddon } from "@xterm/addon-fit";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { Terminal } from "@xterm/xterm";
+import { useCallback, useEffect, useRef, useState } from "react";
+import * as api from "./api";
+import { SecretDialog, TrustDialog } from "./dialogs";
+import type { Result } from "./Hosts";
+import { Icon } from "./icons";
+import { hops } from "./route";
+
+const theme = {
+  background: "#111113", foreground: "#F4F4F6", cursor: "#FFA23E", cursorAccent: "#111113",
+  selectionBackground: "#5EB5FF55", black: "#37373B", red: "#FF7A70", green: "#52D67C", yellow: "#FFD65C",
+  blue: "#5EB5FF", magenta: "#D79BFF", cyan: "#6FD9E8", white: "#C2C2C8", brightBlack: "#A3A3AB",
+  brightRed: "#FF9C94", brightGreen: "#84E5A1", brightYellow: "#FFE48F", brightBlue: "#94CEFF",
+  brightMagenta: "#E6BEFF", brightCyan: "#9FE7F1", brightWhite: "#F4F4F6",
+};
+
+type State = "connecting" | "live" | "ended" | "failed";
+
+/** Keys the app keeps for itself while a terminal has focus. Everything else goes to the shell. */
+function appKey(e: KeyboardEvent) {
+  return (e.ctrlKey && e.shiftKey && ["KeyK", "KeyW"].includes(e.code)) || (e.ctrlKey && e.code === "Tab");
+}
+
+export function Session({ host, hosts, visible, onResult, onState, onClose }: {
+  host: api.Host;
+  hosts: api.Host[];
+  visible: boolean;
+  onResult: (result: Result) => void;
+  onState: (live: boolean) => void;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const term = useRef<Terminal>(null);
+  const fit = useRef<FitAddon>(null);
+  const live = useRef("");
+  const [state, setState] = useState<State>("connecting");
+  const [took, setTook] = useState<number[]>([]);
+  const [problem, setProblem] = useState<api.Problem | null>(null);
+  const report = useRef({ onResult, onState, onClose });
+  report.current = { onResult, onState, onClose };
+
+  const connect = useCallback(async () => {
+    const t = term.current!;
+    const id = crypto.randomUUID();
+    const mine = () => live.current === id;
+    live.current = id;
+    const steps: number[] = [];
+    // After a dropped session, leave full-screen and mouse modes and start on a new line.
+    if (t.buffer.normal.length > t.rows || t.buffer.normal.cursorY > 0 || t.buffer.normal.cursorX > 0) {
+      t.write("\x1b[?1049l\x1b[?1000;1002;1003;1006;2004l\x1b[0m\x1b[?25h\r\n");
+    }
+    setState("connecting");
+    setProblem(null);
+    setTook([]);
+    try {
+      await api.openSession(id, host.id, t.cols, t.rows, {
+        step: ({ stop, milliseconds }) => {
+          steps[stop] = milliseconds;
+          if (mine()) setTook([...steps]);
+        },
+        output: (bytes) => t.write(bytes, () => void api.drawn(id, bytes.length)),
+        ended: (code) => {
+          if (!mine()) return;
+          live.current = "";
+          report.current.onState(false);
+          if (code === 0) return report.current.onClose();
+          setState("ended");
+          setProblem({
+            title: code === null ? "The connection dropped" : `The shell ended with code ${code}`,
+            help: "", stop: null, needs: null,
+          });
+        },
+      });
+      if (!mine()) return;
+      setState("live");
+      report.current.onState(true);
+      report.current.onResult({ milliseconds: steps, problem: null, testing: false });
+      // The window may have changed size while connecting.
+      void api.resize(id, t.cols, t.rows);
+      t.focus();
+    } catch (e) {
+      if (!mine()) return;
+      live.current = "";
+      const p = api.asProblem(e);
+      setProblem(p);
+      setState("failed");
+      if (!p.needs) report.current.onResult({ milliseconds: steps, problem: p, testing: false });
+    }
+  }, [host.id]);
+
+  useEffect(() => {
+    const t = new Terminal({
+      theme, allowProposedApi: true, cursorBlink: true, scrollback: 10_000, lineHeight: 1.25, fontSize: 14,
+      fontFamily: "'Spline Sans Mono', monospace", fontWeightBold: "600", macOptionIsMeta: true,
+    });
+    const f = new FitAddon();
+    t.loadAddon(f);
+    t.loadAddon(new Unicode11Addon());
+    t.unicode.activeVersion = "11";
+    term.current = t;
+    fit.current = f;
+    let stopped = false;
+
+    t.attachCustomKeyEventHandler((e) => {
+      if (appKey(e)) return false;
+      const copyPaste = navigator.platform.startsWith("Mac") ? e.metaKey : e.ctrlKey && e.shiftKey;
+      if (!copyPaste || !["KeyC", "KeyV"].includes(e.code)) return true;
+      e.preventDefault();
+      if (e.type === "keydown") {
+        if (e.code === "KeyV") void readText().then((text) => t.paste(text), () => {});
+        else if (t.hasSelection()) void writeText(t.getSelection());
+      }
+      return false;
+    });
+    t.onData((text) => live.current && void api.typeText(live.current, text));
+    t.onResize(({ cols, rows }) => live.current && void api.resize(live.current, cols, rows));
+
+    // Measure letters only after the font is ready, or every column would be off.
+    const fonts = Promise.all(["400", "600"].map((w) => document.fonts.load(`${w} 14px 'Spline Sans Mono'`)));
+    const watch = new ResizeObserver(() => box.current?.offsetWidth && f.fit());
+    void fonts.finally(() => {
+      if (stopped) return;
+      t.open(box.current!);
+      try {
+        const gl = new WebglAddon();
+        gl.onContextLoss(() => gl.dispose());
+        t.loadAddon(gl);
+      } catch {
+        // No WebGL here. The slower built-in drawing still works.
+      }
+      f.fit();
+      watch.observe(box.current!);
+      void connect();
+    });
+
+    return () => {
+      stopped = true;
+      watch.disconnect();
+      if (live.current) void api.closeSession(live.current);
+      live.current = "";
+      t.dispose();
+    };
+  }, [connect]);
+
+  useEffect(() => {
+    if (visible) term.current?.focus();
+  }, [visible]);
+
+  const path = hops(host, hosts);
+  const needs = problem?.needs;
+  const cancel = () => setProblem((p) => p && { ...p, needs: null });
+
+  return (
+    <div className="session" hidden={!visible}>
+      <div className={`screen ${host.group}`}>
+        <div ref={box} className="terminal" />
+        {state === "connecting" && (
+          <div className="overlay" role="status">
+            <h2>Connecting to {host.name}</h2>
+            <ol className="path">
+              <li className="device"><b>This device</b></li>
+              {path.map((h, i) => (
+                <li key={i} className={took[i] === undefined ? "waiting" : h.outside ? "outside" : "own"}>
+                  <span className="split"><b>{h.name}</b><span className="quiet">{took[i] !== undefined && `${took[i]} ms`}</span></span>
+                </li>
+              ))}
+            </ol>
+            <button type="button" onClick={onClose}>Cancel</button>
+          </div>
+        )}
+        {state === "failed" && problem && !needs && (
+          <div className="overlay" role="alert">
+            <span className="bad"><Icon name="alert" size={24} /></span>
+            <h2>{problem.title}</h2>
+            <p>{problem.help}</p>
+            <div className="actions"><button type="button" className="bare" onClick={onClose}>Close</button><button type="button" className="main" autoFocus onClick={connect}>Try again</button></div>
+          </div>
+        )}
+        {state === "ended" && problem && (
+          <div className="ended" role="alert"><b>{problem.title}</b><button type="button" className="bare" onClick={onClose}>Close tab</button><button type="button" className="main" autoFocus onClick={connect}>Reconnect</button></div>
+        )}
+      </div>
+      <footer className="route-bar" aria-label="Route">
+        <span><Icon name="device" size={14} /><b>This device</b></span>
+        {path.map((h, i) => (
+          <span key={i} className={h.outside ? "outside" : "own"}>
+            <i className="line" /><Icon name={h.icon} size={14} /><b>{h.name}</b>{took[i] !== undefined && <span className="quiet">{took[i]} ms</span>}
+          </span>
+        ))}
+        {host.group === "production" && <span className="env dot production">Production</span>}
+      </footer>
+      {visible && needs?.type === "secret" && (
+        <SecretDialog need={needs} onClose={onClose} onDone={(value) => void api.rememberSecret(needs.key, value).then(connect)} />
+      )}
+      {visible && needs?.type === "trust" && (
+        <TrustDialog
+          need={needs}
+          name={path[problem?.stop ?? path.length - 1]?.name ?? host.name}
+          onClose={onClose}
+          onTrust={() => void api.trustServer(needs).then(connect, (e) => { cancel(); setProblem(api.asProblem(e)); })}
+        />
+      )}
+    </div>
+  );
+}

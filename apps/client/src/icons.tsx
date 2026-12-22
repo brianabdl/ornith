@@ -1,0 +1,48 @@
+import type { ReactNode } from "react";
+
+const shapes = {
+  search: <><circle cx="7" cy="7" r="4.5" /><path d="M10.5 10.500 14 14" /></>,
+  hosts: <><rect x="2" y="2.500" width="12" height="4.500" rx="1.200" /><rect x="2" y="9" width="12" height="4.500" rx="1.200" /><path d="M4.600 4.750h.01M4.600 11.250h.01" /></>,
+  cloud: <path d="M4.500 12.500a2.900 2.900 0 0 1-.3-5.800 4 4 0 0 1 7.700-.6 3.200 3.200 0 0 1-.2 6.400z" />,
+  server: <><rect x="2.500" y="3" width="11" height="10" rx="1.500" /><path d="M2.500 8h11M5 5.500h.01M5 10.500h.01" /></>,
+  proxy: <><path d="M2 8h3M11 8h3" /><rect x="5" y="4.500" width="6" height="7" rx="1.500" /></>,
+  device: <><rect x="2" y="3" width="12" height="8" rx="1.300" /><path d="M5.500 13.500h5" /></>,
+  plus: <path d="M8 3v10M3 8h10" />,
+  close: <path d="m4 4 8 8M12 4l-8 8" />,
+  alert: <path d="M8 2.500 14 13H2zM8 6.500v3M8 11.300h.01" />,
+  terminal: <path d="m3 4 4 4-4 4M8.500 12H13" />,
+  up: <path d="M8 13V3M4 7l4-4 4 4" />,
+  down: <path d="M8 3v10M4 9l4 4 4-4" />,
+};
+export type IconName = keyof typeof shapes;
+
+export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
+  return (
+    <svg className="icon" width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+      {shapes[name]}
+    </svg>
+  );
+}
+
+export function Bird({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M50 21 60 30 50 39" fill="none" stroke="var(--breast)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M6 44 30.500 18.200A14 14 0 1 1 38 44Z" fill="var(--wing)" />
+      <circle cx="41" cy="27" r="2.800" fill="var(--night)" />
+      <rect x="20" y="50" width="30" height="6" rx="3" fill="var(--mist)" />
+    </svg>
+  );
+}
+
+export function IconButton({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="icon-button" aria-label={label} title={label} onClick={onClick}>
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+export function Keys({ children }: { children: ReactNode }) {
+  return <kbd>{children}</kbd>;
+}

@@ -11,6 +11,27 @@ What it does, what is finished and what is next: [docs/PRD.md](docs/PRD.md).
 |---|---|
 | `crates/ornith-route` | Ways to reach a server: TCP, SOCKS5, HTTP proxy, Cloudflare Tunnel |
 | `crates/ornith-ssh` | Sign-in, host key checks and shells over any route |
+| `apps/client` | Desktop app: React interface and Tauri backend |
+
+## Run it
+
+Needs Rust 1.90 or newer, Node 22 or newer, and on Linux the system webview.
+
+```sh
+# Arch and CachyOS
+sudo pacman -S --needed base-devel webkit2gtk-4.1 librsvg
+
+cd apps/client
+npm ci
+npm run tauri dev
+```
+
+The first start compiles everything and takes a few minutes. For an installable build,
+run `npm run tauri build`.
+
+Ornith keeps your hosts and trusted keys in its own data folder. It reads
+`~/.ssh/config` and `~/.ssh/known_hosts` and never writes to them. Passwords,
+passphrases and tokens stay in memory until you quit.
 
 ## Tests
 
