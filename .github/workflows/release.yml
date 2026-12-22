@@ -17,7 +17,7 @@ jobs:
     name: Check version
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tag matches Cargo.toml and package.json
         run: |
           tag="${GITHUB_REF_NAME#v}"
@@ -50,7 +50,7 @@ jobs:
             rust-target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust-target }}
