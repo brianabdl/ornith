@@ -106,3 +106,26 @@ export function TrustDialog({ need, name, onTrust, onClose }: {
     </Dialog>
   );
 }
+
+export function PasteDialog({ text, name, onPaste, onClose }: {
+  text: string;
+  name: string;
+  onPaste: () => void;
+  onClose: () => void;
+}) {
+  const lines = text.replace(/\r?\n$/, "").split(/\r?\n/);
+  const shown = lines.slice(0, 8);
+  return (
+    <Dialog label={`Paste ${lines.length} lines into ${name}?`} className="danger" onClose={onClose}>
+      <div className="dialog-body">
+        <h2 className="dialog-title with-icon"><span className="bad"><Icon name="alert" size={20} /></span>Paste {lines.length} lines into {name}?</h2>
+        <p>{name} is a production host. A line break runs the command before it, so each line below may run as soon as you paste.</p>
+        <pre className="paste-preview">{shown.join("\n")}{lines.length > shown.length && `\n… and ${lines.length - shown.length} more`}</pre>
+        <div className="actions">
+          <button type="button" className="risky" onClick={onPaste}>Paste</button>
+          <button type="button" className="main" data-focus onClick={onClose}>Cancel</button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}

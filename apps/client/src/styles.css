@@ -166,6 +166,7 @@ dialog { width: 460px; max-width: calc(100vw - 32px); max-height: calc(100vh - 4
 dialog::backdrop { background: rgb(0 0 0 / 0.62); }
 dialog.wide { width: 580px; }
 dialog.danger { width: 560px; border-color: #7d4541; }
+.paste-preview { margin: 0; max-height: 200px; overflow: auto; padding: 12px; border-radius: 8px; background: #0b0b0c; font: 13px/1.5 "Spline Sans Mono", monospace; white-space: pre-wrap; word-break: break-all; }
 .dialog-body { display: flex; flex-direction: column; gap: 18px; padding: 24px; }
 .dialog-body p { line-height: 1.5; }
 .dialog-title { font-size: 18px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }

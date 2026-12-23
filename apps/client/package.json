@@ -15,6 +15,7 @@
     "check": "tsc",
     "tauri": "tauri",
     "test:window": "node tests/window.mjs",
+    "test:paste": "node tests/paste.mjs",
     "screenshots": "node tests/screenshots.mjs"
   },
   "dependencies": {

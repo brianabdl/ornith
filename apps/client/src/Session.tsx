@@ -5,7 +5,7 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./api";
-import { SecretDialog, TrustDialog } from "./dialogs";
+import { PasteDialog, SecretDialog, TrustDialog } from "./dialogs";
 import type { Result } from "./Hosts";
 import { Icon } from "./icons";
 import { hops } from "./route";
@@ -40,6 +40,9 @@ export function Session({ host, hosts, visible, onResult, onState, onClose }: {
   const [state, setState] = useState<State>("connecting");
   const [took, setTook] = useState<number[]>([]);
   const [problem, setProblem] = useState<api.Problem | null>(null);
+  const [pasting, setPasting] = useState<string | null>(null);
+  const guarded = useRef(false);
+  guarded.current = host.group === "production";
   const report = useRef({ onResult, onState, onClose });
   report.current = { onResult, onState, onClose };
 
@@ -105,13 +108,29 @@ export function Session({ host, hosts, visible, onResult, onState, onClose }: {
     fit.current = f;
     let stopped = false;
 
+    // Every way of pasting ends here. Several lines into a production host ask first,
+    // because each line break runs the command before it.
+    const paste = (text: string) => {
+      if (guarded.current && text.replace(/\r?\n$/, "").search(/\r|\n/) >= 0) setPasting(text);
+      else t.paste(text);
+    };
+    // Middle click and the context menu paste without a key press.
+    const onPaste = (e: ClipboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const text = e.clipboardData?.getData("text/plain");
+      if (text) paste(text);
+    };
+    box.current!.addEventListener("paste", onPaste, true);
+    const pasteTarget = box.current!;
+
     t.attachCustomKeyEventHandler((e) => {
       if (appKey(e)) return false;
       const copyPaste = navigator.platform.startsWith("Mac") ? e.metaKey : e.ctrlKey && e.shiftKey;
       if (!copyPaste || !["KeyC", "KeyV"].includes(e.code)) return true;
       e.preventDefault();
       if (e.type === "keydown") {
-        if (e.code === "KeyV") void readText().then((text) => t.paste(text), () => {});
+        if (e.code === "KeyV") void readText().then(paste, () => {});
         else if (t.hasSelection()) void writeText(t.getSelection());
       }
       return false;
@@ -139,6 +158,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose }: {
 
     return () => {
       stopped = true;
+      pasteTarget.removeEventListener("paste", onPaste, true);
       watch.disconnect();
       if (live.current) void api.closeSession(live.current);
       live.current = "";
@@ -193,6 +213,14 @@ export function Session({ host, hosts, visible, onResult, onState, onClose }: {
         ))}
         {host.group === "production" && <span className="env dot production">Production</span>}
       </footer>
+      {visible && pasting !== null && (
+        <PasteDialog
+          text={pasting}
+          name={host.name}
+          onClose={() => { setPasting(null); term.current?.focus(); }}
+          onPaste={() => { term.current?.paste(pasting); setPasting(null); term.current?.focus(); }}
+        />
+      )}
       {visible && needs?.type === "secret" && (
         <SecretDialog need={needs} onClose={onClose} onDone={(value) => void api.rememberSecret(needs.key, value).then(connect)} />
       )}

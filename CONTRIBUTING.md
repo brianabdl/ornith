@@ -53,7 +53,10 @@ and one million lines of output. It needs a Linux desktop session and `tauri-dri
 cargo install tauri-driver --locked
 npm run tauri build -- --no-bundle
 npm run test:window
+npm run test:paste
 ```
+
+`test:paste` checks that several lines pasted into a production host ask first.
 
 `npm run screenshots` retakes the images in `docs/screenshots` the same way.
 

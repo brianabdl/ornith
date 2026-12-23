@@ -75,12 +75,15 @@ export async function launch({ app, hosts, sshdOptions = [] }) {
     console.error("tauri-driver was not found. Install it with: cargo install tauri-driver --locked");
     process.exit(2);
   });
-  process.on("exit", () => {
+  // tauri-driver always uses WebKitWebDriver's port 4445, so one run must stop its driver
+  // before the next starts.
+  const stop = () => {
     driver.kill();
     sshd.kill();
     agent.kill();
     rmSync(dir, { recursive: true, force: true });
-  });
+  };
+  process.on("exit", stop);
 
   const base = `http://127.0.0.1:${driverPort}`;
   async function wd(method, path, body) {
@@ -124,7 +127,14 @@ export async function launch({ app, hosts, sshdOptions = [] }) {
   const click = async (css) => wd("POST", at(`/element/${await find(css)}/click`), {});
   const type = (element, text) => wd("POST", at(`/element/${element}/value`), { text });
   const screenshot = async (path) => writeFileSync(path, Buffer.from(await wd("GET", at("/screenshot")), "base64"));
-  const close = () => wd("DELETE", at("")).catch(() => {});
+  const close = async () => {
+    await wd("DELETE", at("")).catch(() => {});
+    process.off("exit", stop);
+    const gone = new Promise((r) => driver.once("exit", r));
+    stop();
+    await gone;
+    await sleep(300); // WebKitWebDriver lets go of its port
+  };
 
   return { started, wd, run, until, find, findAll, click, type, screenshot, close };
 }
