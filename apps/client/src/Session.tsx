@@ -1,5 +1,6 @@
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { FitAddon } from "@xterm/addon-fit";
+import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
@@ -8,7 +9,7 @@ import * as api from "./api";
 import { PasteDialog, SecretDialog, TrustDialog } from "./dialogs";
 import { Files } from "./Files";
 import type { Result } from "./Hosts";
-import { Icon } from "./icons";
+import { Icon, IconButton } from "./icons";
 import { hops } from "./route";
 
 const theme = {
@@ -23,18 +24,30 @@ type State = "connecting" | "live" | "ended" | "failed";
 
 /** Keys the app keeps for itself while a terminal has focus. Everything else goes to the shell. */
 function appKey(e: KeyboardEvent) {
-  return (e.ctrlKey && e.shiftKey && ["KeyK", "KeyW"].includes(e.code)) || (e.ctrlKey && e.code === "Tab");
+  return (e.ctrlKey && e.shiftKey && ["KeyK", "KeyW", "KeyD"].includes(e.code)) || (e.ctrlKey && e.code === "Tab");
 }
 
-export function Session({ host, hosts, visible, onResult, onState, onClose, onPaster }: {
+const found = {
+  // Dark enough that the matched text stays readable.
+  matchBackground: "#23506F", matchBorder: "#5EB5FF", matchOverviewRuler: "#5EB5FF",
+  activeMatchBackground: "#8F5414", activeMatchBorder: "#FFA23E", activeMatchColorOverviewRuler: "#FFA23E",
+};
+
+export function Session({ host, hosts, visible, focused = true, alone = true, onResult, onState, onClose, onPaster, onFocus }: {
   host: api.Host;
   hosts: api.Host[];
   visible: boolean;
+  /** Takes the keyboard when its tab is shown. */
+  focused?: boolean;
+  /** False when it shares its tab with another session. */
+  alone?: boolean;
   onResult: (result: Result) => void;
   onState: (live: boolean) => void;
   onClose: () => void;
   /** Receives this session's paste, so snippets go through the same checks as the clipboard. */
   onPaster: (paste: (text: string) => void) => void;
+  /** Called when this session's terminal takes the keyboard, so the app knows where a snippet goes. */
+  onFocus?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal>(null);
@@ -46,10 +59,14 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
   const [pasting, setPasting] = useState<string | null>(null);
   const [forwards, setForwards] = useState<api.Forwarding[]>([]);
   const [files, setFiles] = useState(false);
+  const search = useRef<SearchAddon>(null);
+  const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<{ index: number; count: number } | null>(null);
   const guarded = useRef(false);
   guarded.current = host.group === "production";
-  const report = useRef({ onResult, onState, onClose, onPaster });
-  report.current = { onResult, onState, onClose, onPaster };
+  const report = useRef({ onResult, onState, onClose, onPaster, onFocus });
+  report.current = { onResult, onState, onClose, onPaster, onFocus };
 
   const connect = useCallback(async () => {
     const t = term.current!;
@@ -109,6 +126,10 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
     const f = new FitAddon();
     t.loadAddon(f);
     t.loadAddon(new Unicode11Addon());
+    const s = new SearchAddon({ highlightLimit: 1000 });
+    t.loadAddon(s);
+    s.onDidChangeResults(({ resultIndex, resultCount }) => setMatches({ index: resultIndex, count: resultCount }));
+    search.current = s;
     t.unicode.activeVersion = "11";
     term.current = t;
     fit.current = f;
@@ -133,6 +154,11 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
 
     t.attachCustomKeyEventHandler((e) => {
       if (appKey(e)) return false;
+      if (e.ctrlKey && e.shiftKey && e.code === "KeyF") {
+        if (e.type === "keydown") setSearching(true);
+        e.preventDefault();
+        return false;
+      }
       const copyPaste = navigator.platform.startsWith("Mac") ? e.metaKey : e.ctrlKey && e.shiftKey;
       if (!copyPaste || !["KeyC", "KeyV"].includes(e.code)) return true;
       e.preventDefault();
@@ -142,6 +168,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
       }
       return false;
     });
+    t.textarea?.addEventListener("focus", () => report.current.onFocus?.());
     t.onData((text) => live.current && void api.typeText(live.current, text));
     t.onResize(({ cols, rows }) => live.current && void api.resize(live.current, cols, rows));
 
@@ -174,8 +201,8 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
   }, [connect]);
 
   useEffect(() => {
-    if (visible) term.current?.focus();
-  }, [visible]);
+    if (visible && focused) term.current?.focus();
+  }, [visible, focused]);
 
   const path = hops(host, hosts);
   const needs = problem?.needs;
@@ -186,6 +213,40 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
       <div className="session-body">
       <div className={`screen ${host.group}`}>
         <div ref={box} className="terminal" />
+        {searching && (
+          <form className="search" role="search" onSubmit={(e) => e.preventDefault()}>
+            <input
+              autoFocus
+              aria-label="Find in output"
+              placeholder="Find"
+              value={query}
+              spellCheck={false}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (e.target.value) search.current?.findNext(e.target.value, { incremental: true, decorations: found });
+                else { search.current?.clearDecorations(); setMatches(null); }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && query) {
+                  e.preventDefault();
+                  if (e.shiftKey) search.current?.findPrevious(query, { decorations: found });
+                  else search.current?.findNext(query, { decorations: found });
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  search.current?.clearDecorations();
+                  setSearching(false);
+                  term.current?.focus();
+                }
+              }}
+            />
+            <span className="quiet search-count" role="status">
+              {query && matches && (matches.count === 0 ? "No match" : matches.index < 0 ? `Over ${matches.count}` : `${matches.index + 1} of ${matches.count}`)}
+            </span>
+            <IconButton icon="up" label="Previous match (Shift+Enter)" onClick={() => query && search.current?.findPrevious(query, { decorations: found })} />
+            <IconButton icon="close" label="Close find (Escape)" onClick={() => { search.current?.clearDecorations(); setSearching(false); term.current?.focus(); }} />
+          </form>
+        )}
         {state === "connecting" && (
           <div className="overlay" role="status">
             <h2>Connecting to {host.name}</h2>
@@ -209,7 +270,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
           </div>
         )}
         {state === "ended" && problem && (
-          <div className="ended" role="alert"><b>{problem.title}</b><button type="button" className="bare" onClick={onClose}>Close tab</button><button type="button" className="main" autoFocus onClick={connect}>Reconnect</button></div>
+          <div className="ended" role="alert"><b>{problem.title}</b><button type="button" className="bare" onClick={onClose}>{alone ? "Close tab" : "Close pane"}</button><button type="button" className="main" autoFocus onClick={connect}>Reconnect</button></div>
         )}
       </div>
       {files && state === "live" && (

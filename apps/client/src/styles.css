@@ -244,3 +244,10 @@ textarea { height: auto; padding: 8px 11px; font-family: var(--mono); font-size:
 .stop-result { font-size: 12px; color: var(--reed); }
 .stop-result.bad { color: var(--alarm); }
 .route-summary { font-size: 12.5px; }
+.tabs .grow { flex: 1; }
+.panes { flex: 1; min-height: 0; display: flex; gap: 2px; }
+.panes > .session { flex: 1; min-width: 0; }
+.panes > .session + .session .screen { margin-left: 0; }
+.search { position: absolute; top: 8px; right: 12px; z-index: 5; display: flex; align-items: center; gap: 4px; padding: 4px 4px 4px 6px; border: 1px solid var(--edge); border-radius: 9px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / 0.35); }
+.search input { width: 220px; height: 30px; }
+.search-count { min-width: 6em; font-size: 12px; text-align: right; }

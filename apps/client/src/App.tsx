@@ -9,12 +9,22 @@ import { hops } from "./route";
 import { Session } from "./Session";
 import { Snippets } from "./Snippets";
 
-interface Tab {
+interface Pane {
   id: string;
-  /** Kept as it was when the tab opened, so editing a host does not disturb its session. */
+  /** Kept as it was when the pane opened, so editing a host does not disturb its session. */
   host: api.Host;
   live: boolean;
 }
+
+/** A tab holds one session, or two side by side. */
+interface Tab {
+  id: string;
+  panes: Pane[];
+  /** The pane that last had the keyboard: snippets and new splits go to it. */
+  focused: string;
+}
+
+const named = (tab: Tab) => tab.panes.map((p) => p.host.name).join(" | ");
 
 export function App() {
   const [hosts, setHosts] = useState<api.Host[] | null>(null);
@@ -45,16 +55,43 @@ export function App() {
 
   const connect = (host: api.Host) => {
     const id = crypto.randomUUID();
+    const pane = crypto.randomUUID();
     setPalette(false);
-    setTabs((t) => [...t, { id, host, live: false }]);
+    setTabs((t) => [...t, { id, panes: [{ id: pane, host, live: false }], focused: pane }]);
     setActive(id);
   };
+  const change = (id: string, f: (tab: Tab) => Tab) => setTabs((all) => all.map((t) => (t.id === id ? f(t) : t)));
   const close = useCallback((id: string) => {
     setTabs((t) => {
       const left = t.filter((x) => x.id !== id);
-      pasters.current.delete(id);
+      t.find((x) => x.id === id)?.panes.forEach((p) => pasters.current.delete(p.id));
       setActive((a) => (a === id ? left.at(-1)?.id ?? null : a));
       return left;
+    });
+  }, []);
+  /** Opens a second session to the same host beside the focused one. */
+  const split = useCallback((id: string) => {
+    const pane = crypto.randomUUID();
+    setTabs((all) => all.map((t) => {
+      if (t.id !== id || t.panes.length > 1) return t;
+      const host = t.panes.find((p) => p.id === t.focused)?.host ?? t.panes[0]!.host;
+      return { ...t, panes: [...t.panes, { id: pane, host, live: false }], focused: pane };
+    }));
+  }, []);
+  const closePane = useCallback((tab: string, pane: string) => {
+    pasters.current.delete(pane);
+    setTabs((all) => {
+      const t = all.find((x) => x.id === tab);
+      if (t && t.panes.length === 1) {
+        const left = all.filter((x) => x.id !== tab);
+        setActive((a) => (a === tab ? left.at(-1)?.id ?? null : a));
+        return left;
+      }
+      return all.map((x) => {
+        if (x.id !== tab) return x;
+        const panes = x.panes.filter((p) => p.id !== pane);
+        return { ...x, panes, focused: panes[0]!.id };
+      });
     });
   }, []);
 
@@ -79,6 +116,9 @@ export function App() {
       if (command && e.code === "KeyK" && (e.shiftKey || e.metaKey || !active)) {
         e.preventDefault();
         setPalette(true);
+      } else if (e.ctrlKey && e.shiftKey && e.code === "KeyD" && active) {
+        e.preventDefault();
+        split(active);
       } else if (e.ctrlKey && e.shiftKey && e.code === "KeyW" && active) {
         e.preventDefault();
         close(active);
@@ -94,6 +134,7 @@ export function App() {
   }, [active, tabs, close]);
 
   if (!hosts) return null;
+  const current = tabs.find((t) => t.id === active) ?? null;
   const chosen = hosts.find((h) => h.id === selected) ?? hosts[0] ?? null;
   const tested = chosen && results[chosen.id]?.problem;
   const answered = () => chosen && void test(chosen);
@@ -123,8 +164,8 @@ export function App() {
             <span className="place" aria-current="page"><Icon name="hosts" size={15} />Hosts<span className="quiet">{hosts.length}</span></span>
             {tabs.length > 0 && <h2>Open sessions</h2>}
             {tabs.map((t) => (
-              <button key={t.id} type="button" className={`open dot ${t.host.group}`} onClick={() => setActive(t.id)}>
-                {t.host.name}{!t.live && <span className="quiet">Not connected</span>}
+              <button key={t.id} type="button" className={`open dot ${t.panes[0]!.host.group}`} onClick={() => setActive(t.id)}>
+                {named(t)}{!t.panes.some((p) => p.live) && <span className="quiet">Not connected</span>}
               </button>
             ))}
           </nav>
@@ -138,7 +179,7 @@ export function App() {
               <div className="notice" role="status"><div>{notice.map((n) => <p key={n}>{n}</p>)}</div><IconButton icon="close" label="Dismiss" onClick={() => setNotice([])} /></div>
             )}
             {hosts.length ? (
-              <HostList hosts={hosts} results={results} open={new Set(tabs.filter((t) => t.live).map((t) => t.host.id))} selected={chosen?.id ?? null} onSelect={setSelected} onConnect={connect} />
+              <HostList hosts={hosts} results={results} open={new Set(tabs.flatMap((t) => t.panes).filter((p) => p.live).map((p) => p.host.id))} selected={chosen?.id ?? null} onSelect={setSelected} onConnect={connect} />
             ) : (
               <div className="welcome">
                 <Bird size={72} />
@@ -159,27 +200,36 @@ export function App() {
           <button type="button" className="home-button" aria-label="Hosts" title="Hosts" onClick={() => setActive(null)}><Bird size={24} /></button>
           {tabs.map((t) => (
             <div key={t.id} className={t.id === active ? "tab current" : "tab"}>
-              <button type="button" className={`dot ${t.host.group}`} aria-pressed={t.id === active} onClick={() => setActive(t.id)}>{t.host.name}</button>
-              <IconButton icon="close" label={`Close ${t.host.name}`} onClick={() => close(t.id)} />
+              <button type="button" className={`dot ${t.panes[0]!.host.group}`} aria-pressed={t.id === active} onClick={() => setActive(t.id)}>{named(t)}</button>
+              <IconButton icon="close" label={`Close ${named(t)}`} onClick={() => close(t.id)} />
             </div>
           ))}
           <IconButton icon="plus" label="New session (Ctrl+Shift+K)" onClick={() => setPalette(true)} />
+          <span className="grow" />
+          {current && current.panes.length === 1 && <IconButton icon="split" label="Split (Ctrl+Shift+D)" onClick={() => split(current.id)} />}
         </div>
         {tabs.map((t) => (
-          <Session
-            key={t.id}
-            host={t.host}
-            hosts={hosts}
-            visible={t.id === active}
-            onResult={(r) => setResult(t.host.id, r)}
-            onState={(live) => setTabs((all) => all.map((x) => (x.id === t.id ? { ...x, live } : x)))}
-            onClose={() => close(t.id)}
-            onPaster={(paste) => pasters.current.set(t.id, paste)}
-          />
+          <div key={t.id} className="panes" hidden={t.id !== active}>
+            {t.panes.map((p) => (
+              <Session
+                key={p.id}
+                host={p.host}
+                hosts={hosts}
+                visible={t.id === active}
+                focused={p.id === t.focused}
+                alone={t.panes.length === 1}
+                onResult={(r) => setResult(p.host.id, r)}
+                onState={(live) => change(t.id, (x) => ({ ...x, panes: x.panes.map((q) => (q.id === p.id ? { ...q, live } : q)) }))}
+                onClose={() => closePane(t.id, p.id)}
+                onPaster={(paste) => pasters.current.set(p.id, paste)}
+                onFocus={() => change(t.id, (x) => (x.focused === p.id ? x : { ...x, focused: p.id }))}
+              />
+            ))}
+          </div>
         ))}
       </div>
 
-      {palette && <Palette hosts={hosts} snippets={snippets} onPaste={active ? (sn) => { setPalette(false); pasters.current.get(active)?.(sn.command); } : null} onSnippets={() => { setPalette(false); setManaging(true); }} onConnect={connect} onAdd={(draft) => { setPalette(false); setActive(null); setForm({ host: draft ?? null }); }} onClose={() => setPalette(false)} />}
+      {palette && <Palette hosts={hosts} snippets={snippets} onPaste={current ? (sn) => { setPalette(false); pasters.current.get(current.focused)?.(sn.command); } : null} onSnippets={() => { setPalette(false); setManaging(true); }} onConnect={connect} onAdd={(draft) => { setPalette(false); setActive(null); setForm({ host: draft ?? null }); }} onClose={() => setPalette(false)} />}
       {form && <HostForm host={form.host} hosts={hosts} onClose={() => setForm(null)} onSaved={(h) => { setForm(null); setSelected(h.id); setResults(({ [h.id]: _, ...rest }) => rest); void load(); }} />}
       {managing && <Snippets snippets={snippets} onChanged={loadSnippets} onClose={() => setManaging(false)} />}
       {deleting && (
