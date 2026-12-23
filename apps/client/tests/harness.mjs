@@ -128,6 +128,18 @@ export async function launch({ app, hosts, sshdOptions = [], data = undefined })
   const find = (css) => until(async () => (await findAll(css))[0], 10_000, css);
   const click = async (css) => wd("POST", at(`/element/${await find(css)}/click`), {});
   const type = (element, text) => wd("POST", at(`/element/${element}/value`), { text });
+  /** Presses the mouse on `from` and lets go `dy` pixels lower, in small steps. */
+  const drag = async (from, dy) => {
+    const element = { "element-6066-11e4-a52e-4f735466cecf": await find(from) };
+    const steps = Array.from({ length: 10 }, (_, i) => ({ type: "pointerMove", duration: 30, origin: "pointer", x: 0, y: Math.round(dy / 10) + (i === 9 ? dy - Math.round(dy / 10) * 10 : 0) }));
+    await wd("POST", at("/actions"), {
+      actions: [{
+        type: "pointer", id: "mouse", parameters: { pointerType: "mouse" },
+        actions: [{ type: "pointerMove", duration: 0, origin: element, x: 0, y: 0 }, { type: "pointerDown", button: 0 }, ...steps, { type: "pointerUp", button: 0 }],
+      }],
+    });
+    await wd("DELETE", at("/actions")).catch(() => {});
+  };
   const screenshot = async (path) => writeFileSync(path, Buffer.from(await wd("GET", at("/screenshot")), "base64"));
   const close = async () => {
     await wd("DELETE", at("")).catch(() => {});
@@ -138,5 +150,5 @@ export async function launch({ app, hosts, sshdOptions = [], data = undefined })
     await sleep(300); // WebKitWebDriver lets go of its port
   };
 
-  return { started, wd, run, until, find, findAll, click, type, screenshot, close };
+  return { started, wd, run, until, find, findAll, click, type, drag, screenshot, close };
 }

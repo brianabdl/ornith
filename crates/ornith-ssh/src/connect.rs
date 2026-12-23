@@ -55,10 +55,38 @@ pub async fn connect(
     trust: &Arc<TrustStore>,
     mut progress: impl FnMut(Progress),
 ) -> Result<Connection, (usize, Error)> {
+    let (via, jumps) = walk(&route.stops, trust, &mut progress).await?;
+
+    let started = Instant::now();
+    let last = route.stops.len();
+    let server = &route.target;
+    let remote = Remote::default();
+    let target = async {
+        let stream = open(via, &jumps, &server.host, server.port).await?;
+        sign_in(stream, server, trust, remote.clone()).await
+    };
+    let target = limit(target, &server.name).await.map_err(|e| (last, e))?;
+    progress(Progress {
+        stop: last,
+        took: started.elapsed(),
+    });
+    Ok(Connection {
+        target: Arc::new(target),
+        jumps,
+        remote,
+    })
+}
+
+/// Reaches each stop in turn, ready to open the connection beyond the last one.
+async fn walk(
+    stops: &[Stop],
+    trust: &Arc<TrustStore>,
+    progress: &mut impl FnMut(Progress),
+) -> Result<(Via, Vec<Handle<Guard>>), (usize, Error)> {
     let mut via = Via::Direct;
     let mut jumps: Vec<Handle<Guard>> = vec![];
 
-    for (i, stop) in route.stops.iter().enumerate() {
+    for (i, stop) in stops.iter().enumerate() {
         let started = Instant::now();
         let next = async {
             Ok(match stop {
@@ -87,25 +115,23 @@ pub async fn connect(
             took: started.elapsed(),
         });
     }
+    Ok((via, jumps))
+}
 
-    let started = Instant::now();
-    let last = route.stops.len();
-    let server = &route.target;
-    let remote = Remote::default();
-    let target = async {
-        let stream = open(via, &jumps, &server.host, server.port).await?;
-        sign_in(stream, server, trust, remote.clone()).await
-    };
-    let target = limit(target, &server.name).await.map_err(|e| (last, e))?;
-    progress(Progress {
-        stop: last,
-        took: started.elapsed(),
-    });
-    Ok(Connection {
-        target: Arc::new(target),
-        jumps,
-        remote,
-    })
+/// Reaches the first `count` stops of `route` and lets go: tests part of a route
+/// without signing in to the server at its end.
+pub async fn test_stops(
+    route: &Route,
+    count: usize,
+    trust: &Arc<TrustStore>,
+    mut progress: impl FnMut(Progress),
+) -> Result<(), (usize, Error)> {
+    let stops = &route.stops[..count.min(route.stops.len())];
+    let (_, jumps) = walk(stops, trust, &mut progress).await?;
+    for handle in jumps.iter().rev() {
+        let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
+    }
+    Ok(())
 }
 
 impl Stop {

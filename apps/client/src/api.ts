@@ -86,6 +86,9 @@ export const trustServer = ({ host, port, key }: TrustNeed) => invoke<void>("tru
 export const testRoute = (host: Host, onStep: (step: Step) => void) =>
   invoke<void>("test_route", { host, steps: channel(onStep) });
 
+/** Tests the first `count` stops of `host` as it stands, saved or not. */
+export const testStops = (host: Host, count: number, onStep: (step: Step) => void) =>
+  invoke<void>("test_stops", { host, count, steps: channel(onStep) });
 export const openSession = (
   session: string,
   host: Host,

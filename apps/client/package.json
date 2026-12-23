@@ -20,6 +20,7 @@
     "test:snippets": "node tests/snippets.mjs",
     "test:forwards": "node tests/forwards.mjs",
     "test:files": "node tests/files.mjs",
+    "test:route": "node tests/route.mjs",
     "screenshots": "node tests/screenshots.mjs"
   },
   "dependencies": {

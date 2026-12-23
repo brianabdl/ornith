@@ -232,7 +232,7 @@ helpers, then larger features, and last the work that needs outside setup.
 | Snippets | SNIP-1 | Done | Saved commands survive a restart, are found by search and paste without Enter |
 | Port forwards | FWD-1 | Done | Local, remote and SOCKS forwards carry traffic in tests against OpenSSH, and listen on `127.0.0.1` unless changed |
 | Files | FILE-1 | Done | Browse, upload, download, rename and delete work over every kind of route in tests, and a 1 GB upload completes |
-| Route editor | ROUTE-7 | Not started | A route is built by dragging stops, and each stop can be tested on its own |
+| Route editor | ROUTE-7 | Done | A route is built by dragging stops, and each stop can be tested on its own |
 | Cloudflare browser sign-in | ROUTE-8 | Not started | The owner reaches a host behind Cloudflare Access after signing in through the browser, with no service token |
 | Split panes and search | SES-5 | Not started | Two panes in one tab work side by side, and search finds text in one million lines |
 
@@ -243,8 +243,7 @@ helpers, then larger features, and last the work that needs outside setup.
   the official Tauri dialog plugin.
 - Browser sign-in needs a host behind Cloudflare Access. The owner's tunnel has no
   Access policy yet; one has to be added before that item can be checked.
-- Hosts already take a list of stops in the host form. The route editor replaces that
-  list, so saved routes must open unchanged.
+- The route editor keeps the saved format, so routes saved before it open unchanged.
 
 ### M3 to M6
 
@@ -325,6 +324,7 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
+| 23 Dec 2026 | Route editor: the host form shows the route in order, stops are reordered by dragging a handle or with the arrow keys on it, and each stop has a test that reaches every stop up to it, as the form stands, without signing in to the server. A new host key or a missing secret is asked for in place | A test against OpenSSH reaches part of a three-stop route and names a dead proxy; `npm run test:route` in the built app: saved route opens unchanged, drag and keyboard reorder, first stop tested alone, jump host signed in after trusting its key, edits clear old results, a dead proxy fails at its stop | |
 | 23 Dec 2026 | Files: a panel beside the terminal browses the server over SFTP on the session's connection, makes folders, renames without replacing, deletes after asking (Cancel first) and uploads or downloads with progress. Transfers write to a temporary name and rename when complete | Tests against OpenSSH, directly and through a SOCKS proxy, a tunnel and a jump host: 3 MB both ways intact, rename, recursive delete; 1 GiB uploaded in 2.3 s (471 MB/s); `npm run test:files` in the built app passes 9 checks. The system file pickers are not driven by the test | |
 | 23 Dec 2026 | Port forwards: local, remote and SOCKS5 forwards are saved on a host, start with each session and stop when it closes. They listen on `127.0.0.1` unless changed, and the host form warns when they do not. A port that is taken is shown in the route bar; the shell still opens | 4 tests against OpenSSH (local with 4 MB both ways, remote, SOCKS by name and refused, taken port); `npm run test:forwards` in the built app: all three carry traffic and stop with the session | |
 | 23 Dec 2026 | Snippets: saved commands are kept in `snippets.json`, edited in a Snippets dialog and pasted from the palette into the session in front. A trailing line break is dropped and pasting goes through the paste guard | `npm run test:snippets` across two starts of the built app: saved, found by search after the restart, not run on paste, run after Enter; a store test covers duplicates and empty snippets | |

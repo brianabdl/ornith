@@ -138,30 +138,36 @@ fn make_plan(app: &App, host: &Host) -> Result<Plan, Problem> {
     })
 }
 
-async fn reach(app: &App, plan: &Plan, steps: &Channel<Step>) -> Result<Connection, Problem> {
-    let progress = |p: ornith_ssh::Progress| {
+fn reporter(steps: &Channel<Step>) -> impl FnMut(ornith_ssh::Progress) + '_ {
+    |p| {
         let _ = steps.send(Step {
             stop: p.stop,
             milliseconds: p.took.as_millis() as u64,
         });
-    };
-    ornith_ssh::connect(&plan.route, &app.trust, progress)
+    }
+}
+
+async fn reach(app: &App, plan: &Plan, steps: &Channel<Step>) -> Result<Connection, Problem> {
+    ornith_ssh::connect(&plan.route, &app.trust, reporter(steps))
         .await
-        .map_err(|(stop, error)| {
-            // Forget a wrong secret, so the next try asks again.
-            if let Error::SignInRefused { .. } = error
-                && let Some(id) = &plan.hosts[stop]
-            {
-                app.secrets.lock().unwrap().remove(&plan::password_key(id));
-            }
-            if let Error::Route(ornith_ssh::RouteError::CloudflareDenied(_)) = error {
-                app.secrets
-                    .lock()
-                    .unwrap()
-                    .retain(|key, _| !key.starts_with("token:"));
-            }
-            Problem::at(plan, stop, error)
-        })
+        .map_err(|(stop, error)| failed(app, plan, stop, error))
+}
+
+/// Turns a failed stop into a problem, and forgets a secret that was refused.
+fn failed(app: &App, plan: &Plan, stop: usize, error: Error) -> Problem {
+    // Forget a wrong secret, so the next try asks again.
+    if let Error::SignInRefused { .. } = error
+        && let Some(id) = &plan.hosts[stop]
+    {
+        app.secrets.lock().unwrap().remove(&plan::password_key(id));
+    }
+    if let Error::Route(ornith_ssh::RouteError::CloudflareDenied(_)) = error {
+        app.secrets
+            .lock()
+            .unwrap()
+            .retain(|key, _| !key.starts_with("token:"));
+    }
+    Problem::at(plan, stop, error)
 }
 
 #[tauri::command]
@@ -169,6 +175,15 @@ async fn test_route(app: Ornith<'_>, host: Host, steps: Channel<Step>) -> Result
     let plan = make_plan(&app, &current(&app, host)?)?;
     reach(&app, &plan, &steps).await?.close().await;
     Ok(())
+}
+
+/// Tests the first `count` stops of a host as it stands in the host form, saved or not.
+#[tauri::command]
+async fn test_stops(app: Ornith<'_>, host: Host, count: usize, steps: Channel<Step>) -> Result<(), Problem> {
+    let plan = make_plan(&app, &host)?;
+    ornith_ssh::test_stops(&plan.route, count, &app.trust, reporter(&steps))
+        .await
+        .map_err(|(stop, error)| failed(&app, &plan, stop, error))
 }
 
 /// Connects and opens a shell. The interface picks the session's id, so it can also
@@ -407,6 +422,7 @@ pub fn run() {
             save_snippet,
             delete_snippet,
             open_session,
+            test_stops,
             list_files,
             make_folder,
             rename_file,

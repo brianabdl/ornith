@@ -737,3 +737,41 @@ async fn uploads_one_gigabyte() {
     assert_eq!(fs::metadata(&there).unwrap().len(), 1 << 30);
     connection.close().await;
 }
+
+#[tokio::test]
+async fn tests_part_of_a_route() {
+    let server = Server::start();
+    let tunnel = tunnel(server.port, false).await;
+    let route = server.route(vec![
+        Stop::Socks5 {
+            host: "127.0.0.1".into(),
+            port: socks_proxy().await,
+        },
+        Stop::LocalTunnel {
+            port: tunnel,
+            token: None,
+        },
+        Stop::Jump(server.endpoint()),
+    ]);
+    // Up to the tunnel: two stops reached, nothing signed in.
+    let mut reached = vec![];
+    test_stops(&route, 2, &server.trust(), |p| reached.push(p.stop))
+        .await
+        .unwrap();
+    assert_eq!(reached, [0, 1]);
+    // Up to the jump host, which signs in.
+    let mut reached = vec![];
+    test_stops(&route, 3, &server.trust(), |p| reached.push(p.stop))
+        .await
+        .unwrap();
+    assert_eq!(reached, [0, 1, 2]);
+
+    // A dead proxy is named as the first stop, whatever comes after.
+    let mut broken = route.clone();
+    broken.stops[0] = Stop::Socks5 {
+        host: "127.0.0.1".into(),
+        port: free_port(),
+    };
+    let (stop, _) = test_stops(&broken, 1, &server.trust(), |_| ()).await.unwrap_err();
+    assert_eq!(stop, 0);
+}

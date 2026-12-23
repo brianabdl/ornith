@@ -7,7 +7,7 @@ mod forward;
 mod shell;
 mod trust;
 
-pub use connect::{Connection, Progress, connect};
+pub use connect::{Connection, Progress, connect, test_stops};
 pub use error::Error;
 pub use files::{Entry, EntryKind, Files, join, open_files};
 pub use forward::{Forward, Kind as ForwardKind, forward};

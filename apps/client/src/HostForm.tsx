@@ -2,17 +2,11 @@ import { useState } from "react";
 import { type ForwardKind, type Group, type Host, type HostForward, type SignIn, type Stop, asProblem, saveHost } from "./api";
 import { Dialog } from "./dialogs";
 import { IconButton } from "./icons";
+import { RouteEditor } from "./RouteEditor";
 
 const blank: Host = {
   id: "", name: "", address: "", port: 22, user: "", group: "other",
   signIn: { type: "automatic" }, route: [], onConnect: "", forwards: [],
-};
-
-const newStop: Record<Stop["type"], (hosts: Host[]) => Stop> = {
-  cloudflare: () => ({ type: "cloudflare", hostname: "", tokenId: null }),
-  jump: (hosts) => ({ type: "jump", hostId: hosts[0]?.id ?? "" }),
-  socks5: () => ({ type: "socks5", host: "127.0.0.1", port: 1080 }),
-  httpProxy: () => ({ type: "httpProxy", host: "", port: 8080 }),
 };
 
 const newForward: Record<ForwardKind, () => HostForward> = {
@@ -48,40 +42,6 @@ function ForwardFields({ forward, change }: { forward: HostForward; change: (f: 
           </label>
         </>
       )}
-    </>
-  );
-}
-
-function StopFields({ stop, hosts, change }: { stop: Stop; hosts: Host[]; change: (s: Stop) => void }) {
-  if (stop.type === "jump") {
-    return (
-      <label className="field grow">Jump host
-        <select value={stop.hostId} onChange={(e) => change({ ...stop, hostId: e.target.value })}>
-          {hosts.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
-        </select>
-      </label>
-    );
-  }
-  if (stop.type === "cloudflare") {
-    return (
-      <>
-        <label className="field grow">Tunnel hostname
-          <input required value={stop.hostname} placeholder="ssh.example.com" onChange={(e) => change({ ...stop, hostname: e.target.value })} />
-        </label>
-        <label className="field grow">Service token ID, if it needs one
-          <input value={stop.tokenId ?? ""} onChange={(e) => change({ ...stop, tokenId: e.target.value || null })} />
-        </label>
-      </>
-    );
-  }
-  return (
-    <>
-      <label className="field grow">{stop.type === "socks5" ? "SOCKS5 proxy" : "HTTP proxy"}
-        <input required value={stop.host} placeholder="proxy.example.com" onChange={(e) => change({ ...stop, host: e.target.value })} />
-      </label>
-      <label className="field port">Port
-        <input type="number" min={1} max={65535} required value={stop.port} onChange={(e) => change({ ...stop, port: Number(e.target.value) })} />
-      </label>
     </>
   );
 }
@@ -161,32 +121,7 @@ export function HostForm({ host, hosts, onSaved, onClose }: {
           </label>
         )}
 
-        <fieldset>
-          <legend>Route</legend>
-          {draft.route.length === 0 && <p className="quiet">Direct. Add a stop if something sits between you and the server.</p>}
-          {draft.route.map((stop, i) => (
-            <div key={i} className="stop-row">
-              <StopFields stop={stop} hosts={others} change={(s) => setRoute((r) => r.with(i, s))} />
-              {i > 0 && (
-                <IconButton icon="up" label="Move this stop earlier" onClick={() => setRoute((r) => r.with(i, r[i - 1]!).with(i - 1, stop))} />
-              )}
-              <IconButton icon="close" label="Remove this stop" onClick={() => setRoute((r) => r.toSpliced(i, 1))} />
-            </div>
-          ))}
-          <div className="add-stops">
-            {([["cloudflare", "Cloudflare Tunnel"], ["jump", "Jump host"], ["socks5", "SOCKS5 proxy"], ["httpProxy", "HTTP proxy"]] as const).map(([type, label]) => (
-              <button
-                key={type}
-                type="button"
-                disabled={type === "jump" && others.length === 0}
-                title={type === "jump" && others.length === 0 ? "Add the jump host first" : undefined}
-                onClick={() => setRoute((r) => [...r, newStop[type](others)])}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+        <RouteEditor host={draft} hosts={others} setRoute={setRoute} />
 
         <fieldset>
           <legend>Forwards</legend>

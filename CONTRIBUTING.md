@@ -58,6 +58,7 @@ npm run test:quick
 npm run test:snippets
 npm run test:forwards
 npm run test:files
+npm run test:route
 ```
 
 `test:paste` checks that several lines pasted into a production host ask first.
@@ -65,6 +66,7 @@ npm run test:files
 `test:snippets` checks that a saved command survives a restart and pastes without running.
 `test:forwards` checks that local, remote and SOCKS forwards start with a session and carry traffic.
 `test:files` checks browsing, new folders, rename, delete, upload and download in the file panel.
+`test:route` checks that stops are reordered by dragging or the keyboard and tested one at a time.
 
 The 1 GB upload from the M2 plan is slow, so it runs only when asked:
 
