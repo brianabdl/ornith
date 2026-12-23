@@ -6,7 +6,7 @@
 | **Status** | Approved on 22 December 2026 |
 | **Last updated** | 23 December 2026 |
 | **Screens** | [docs/screenshots](screenshots), taken from the app by `npm run screenshots` |
-| **Current milestone** | M1, Connect |
+| **Current milestone** | M2, Work |
 
 This file is the single source of truth for what Ornith does, what is finished and
 what comes next. It changes in the same commit as the work it describes.
@@ -186,7 +186,7 @@ Done only when its check passes and the work is on `main`.
 | Milestone | Outcome | Status |
 |---|---|---|
 | M1 Connect | Reach a real server from the app, over any route | Done |
-| M2 Work | Route editor, files, forwards and snippets | Not started |
+| M2 Work | Route editor, files, forwards and snippets | In progress |
 | M3 Protect | Encrypted vault and export | Not started |
 | M4 Release | Signed desktop installers with updates | Not started |
 | M5 Sync | 12 words, pairing and the sync server | Not started |
@@ -219,14 +219,39 @@ Done only when its check passes and the work is on `main`.
 - With `WEBKIT_DISABLE_COMPOSITING_MODE=1` set, the last output can appear late. Do not
   set it.
 
-### M2 to M6
+### M2 Work
+
+M2 closes when the owner stops needing another SSH or file transfer app. The work is
+ordered so that each step is usable on its own: the safety fix first, then daily
+helpers, then larger features, and last the work that needs outside setup.
+
+| Work | Covers | Status | Done when |
+|---|---|---|---|
+| Paste guard | SES-6 | Not started | Pasting two or more lines into a Production host asks first; Other hosts paste at once |
+| Quick connect | HOST-4 | Not started | Typing `user@host` in the palette connects, and nothing is saved unless asked |
+| Snippets | SNIP-1 | Not started | Saved commands survive a restart, are found by search and paste without Enter |
+| Port forwards | FWD-1 | Not started | Local, remote and SOCKS forwards carry traffic in tests against OpenSSH, and listen on `127.0.0.1` unless changed |
+| Files | FILE-1 | Not started | Browse, upload, download, rename and delete work over every kind of route in tests, and a 1 GB upload completes |
+| Route editor | ROUTE-7 | Not started | A route is built by dragging stops, and each stop can be tested on its own |
+| Cloudflare browser sign-in | ROUTE-8 | Not started | The owner reaches a host behind Cloudflare Access after signing in through the browser, with no service token |
+| Split panes and search | SES-5 | Not started | Two panes in one tab work side by side, and search finds text in one million lines |
+
+**Known now**
+
+- Files need SFTP. `russh-sftp` is the likely dependency; it is checked for upkeep and
+  security before it is added.
+- Browser sign-in needs a host behind Cloudflare Access. The owner's tunnel has no
+  Access policy yet; one has to be added before that item can be checked.
+- Hosts already take a list of stops in the host form. The route editor replaces that
+  list, so saved routes must open unchanged.
+
+### M3 to M6
 
 These get the same breakdown when the milestone before them is close to finished, so
 the plan uses what we learned. Until then the requirements above define their scope.
 
 | Milestone | Closes when |
 |---|---|
-| M2 Work | The owner stops needing another SSH or file transfer app |
 | M3 Protect | No secret is readable on disk, checked by searching the app's files |
 | M4 Release | Clean install and update succeed on Linux, Windows and macOS |
 | M5 Sync | Two devices edit offline and keep every change; an outside review of the encryption is done |
