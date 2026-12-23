@@ -17,6 +17,7 @@
     "test:window": "node tests/window.mjs",
     "test:paste": "node tests/paste.mjs",
     "test:quick": "node tests/quick.mjs",
+    "test:snippets": "node tests/snippets.mjs",
     "screenshots": "node tests/screenshots.mjs"
   },
   "dependencies": {

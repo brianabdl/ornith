@@ -50,12 +50,12 @@ button:disabled { opacity: 0.55; }
 .actions.start { justify-content: flex-start; }
 kbd { font: 12px/18px var(--mono); padding: 0 6px; border-radius: 4px; background: var(--selected); color: var(--text-2); }
 
-input, select {
+input, select, textarea {
   font: inherit; font-size: 14px; color: var(--mist); height: 36px; width: 100%; min-width: 0; padding: 0 11px;
   border: 1px solid #6a6a72; border-radius: 8px; background: var(--night);
 }
 input.mono { font-family: var(--mono); font-size: 13px; }
-input::placeholder { color: var(--text-3); opacity: 1; }
+input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
 .fields { display: flex; flex-wrap: wrap; gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 .field input, .field select { font-weight: 400; }
@@ -166,7 +166,7 @@ dialog { width: 460px; max-width: calc(100vw - 32px); max-height: calc(100vh - 4
 dialog::backdrop { background: rgb(0 0 0 / 0.62); }
 dialog.wide { width: 580px; }
 dialog.danger { width: 560px; border-color: #7d4541; }
-.paste-preview { margin: 0; max-height: 200px; overflow: auto; padding: 12px; border-radius: 8px; background: #0b0b0c; font: 13px/1.5 "Spline Sans Mono", monospace; white-space: pre-wrap; word-break: break-all; }
+.paste-preview { margin: 0; max-height: 200px; overflow: auto; padding: 12px; border-radius: 8px; background: #0b0b0c; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-all; }
 .dialog-body { display: flex; flex-direction: column; gap: 18px; padding: 24px; }
 .dialog-body p { line-height: 1.5; }
 .dialog-title { font-size: 18px; line-height: 1.25; font-weight: 700; letter-spacing: -0.01em; }
@@ -193,3 +193,12 @@ dialog.palette { width: 620px; margin-top: 12vh; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+textarea { height: auto; padding: 8px 11px; font-family: var(--mono); font-size: 13px; line-height: 1.5; resize: vertical; }
+.field textarea { font-weight: 400; }
+.snippet-list { display: flex; flex-direction: column; gap: 4px; max-height: 240px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.snippet-list li { display: flex; align-items: center; gap: 6px; border-radius: 8px; }
+.snippet-list li.current { background: rgb(255 255 255 / 0.06); }
+.snippet-row { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border-radius: 8px; }
+.snippet-row:hover { background: rgb(255 255 255 / 0.04); }
+.snippet-list b { color: var(--mist); }
+.snippet-list code { max-width: 100%; overflow: hidden; color: var(--text-2); font: 12px var(--mono); text-overflow: ellipsis; white-space: nowrap; }

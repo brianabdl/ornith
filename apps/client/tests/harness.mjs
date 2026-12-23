@@ -26,8 +26,10 @@ const appPath = (given) =>
  * `server` is `{ port, key }`: the sshd port and a private key it accepts. The app
  * also gets an SSH agent that holds the key.
  * `sshdOptions` are extra lines for the sshd config.
+ * `data` is a data folder to use instead of a fresh one; it is kept afterwards, so a
+ * second launch can see what the first one saved.
  */
-export async function launch({ app, hosts, sshdOptions = [] }) {
+export async function launch({ app, hosts, sshdOptions = [], data = undefined }) {
   const dir = mkdtempSync(join(tmpdir(), "ornith-test-"));
   const keygen = (name) => {
     execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(dir, name)]);
@@ -59,7 +61,7 @@ export async function launch({ app, hosts, sshdOptions = [] }) {
   execFileSync("ssh-add", ["-q", key], { env: { ...process.env, SSH_AUTH_SOCK: agentSocket }, stdio: "ignore" });
 
   // The app keeps its data under XDG_DATA_HOME, so it starts with only these hosts.
-  const data = join(dir, "data");
+  data ??= join(dir, "data");
   mkdirSync(join(data, "id.my.brianabdl.ornith"), { recursive: true });
   writeFileSync(
     join(data, "id.my.brianabdl.ornith", "hosts.json"),

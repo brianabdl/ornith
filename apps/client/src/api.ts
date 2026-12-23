@@ -54,6 +54,14 @@ function channel<T>(listen: (message: T) => void) {
 
 export const listHosts = () => invoke<Host[]>("list_hosts");
 export const saveHost = (host: Host) => invoke<Host>("save_host", { host });
+export interface Snippet {
+  id: string;
+  name: string;
+  command: string;
+}
+export const listSnippets = () => invoke<Snippet[]>("list_snippets");
+export const saveSnippet = (snippet: Snippet) => invoke<Snippet>("save_snippet", { snippet });
+export const deleteSnippet = (id: string) => invoke<void>("delete_snippet", { id });
 export const deleteHost = (id: string) => invoke<void>("delete_host", { id });
 export const importSshConfig = () => invoke<{ added: number; notes: string[] }>("import_ssh_config");
 export const rememberSecret = (key: string, value: string) => invoke<void>("remember_secret", { key, value });

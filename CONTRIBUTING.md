@@ -55,10 +55,12 @@ npm run tauri build -- --no-bundle
 npm run test:window
 npm run test:paste
 npm run test:quick
+npm run test:snippets
 ```
 
 `test:paste` checks that several lines pasted into a production host ask first.
 `test:quick` checks that an address typed in the palette connects without saving a host.
+`test:snippets` checks that a saved command survives a restart and pastes without running.
 
 `npm run screenshots` retakes the images in `docs/screenshots` the same way.
 

@@ -5,19 +5,20 @@ mod sessions;
 mod ssh_config;
 mod store;
 
-use model::Host;
+use model::{Host, Snippet};
 use ornith_ssh::{Connection, Error, TrustStore};
 use plan::{Missing, Plan, Secrets};
 use problem::Problem;
 use serde::Serialize;
 use sessions::{Input, Sessions};
 use std::sync::{Arc, Mutex};
-use store::HostStore;
+use store::{HostStore, SnippetStore};
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{Manager, State};
 
 struct App {
     hosts: Mutex<HostStore>,
+    snippets: Mutex<SnippetStore>,
     trust: Arc<TrustStore>,
     secrets: Mutex<Secrets>,
     sessions: Sessions,
@@ -53,6 +54,28 @@ fn save_host(app: Ornith, mut host: Host) -> Result<Host, String> {
     host.address = host.address.trim().into();
     app.hosts.lock().unwrap().save(host.clone())?;
     Ok(host)
+}
+
+#[tauri::command]
+fn list_snippets(app: Ornith) -> Vec<Snippet> {
+    app.snippets.lock().unwrap().all().to_vec()
+}
+
+#[tauri::command]
+fn save_snippet(app: Ornith, mut snippet: Snippet) -> Result<Snippet, String> {
+    if snippet.id.is_empty() {
+        snippet.id = new_id();
+    }
+    snippet.name = snippet.name.trim().into();
+    // Pasting must never run the command, so a trailing line break is dropped.
+    snippet.command = snippet.command.trim_end_matches(['\r', '\n']).into();
+    app.snippets.lock().unwrap().save(snippet.clone())?;
+    Ok(snippet)
+}
+
+#[tauri::command]
+fn delete_snippet(app: Ornith, id: String) -> Result<(), String> {
+    app.snippets.lock().unwrap().delete(&id)
 }
 
 #[tauri::command]
@@ -236,6 +259,7 @@ pub fn run() {
             let system = std::env::home_dir().map(|home| home.join(".ssh/known_hosts"));
             app.manage(App {
                 hosts: Mutex::new(HostStore::open(data.join("hosts.json"))?),
+                snippets: Mutex::new(SnippetStore::open(data.join("snippets.json"))?),
                 trust: Arc::new(TrustStore::new(data.join("known_hosts"), system)),
                 secrets: Mutex::default(),
                 sessions: Sessions::default(),
@@ -250,6 +274,9 @@ pub fn run() {
             remember_secret,
             trust_server,
             test_route,
+            list_snippets,
+            save_snippet,
+            delete_snippet,
             open_session,
             type_text,
             resize,

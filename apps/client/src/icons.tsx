@@ -11,6 +11,7 @@ const shapes = {
   close: <path d="m4 4 8 8M12 4l-8 8" />,
   alert: <path d="M8 2.500 14 13H2zM8 6.500v3M8 11.300h.01" />,
   terminal: <path d="m3 4 4 4-4 4M8.500 12H13" />,
+  snippet: <><rect x="2.500" y="2.500" width="11" height="11" rx="1.500" /><path d="m5 6 2 2-2 2M8.500 10H11" /></>,
   up: <path d="M8 13V3M4 7l4-4 4 4" />,
   down: <path d="M8 3v10M4 9l4 4 4-4" />,
 };

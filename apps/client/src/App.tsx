@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./api";
 import { Dialog, SecretDialog, TrustDialog } from "./dialogs";
 import { HostForm } from "./HostForm";
@@ -7,6 +7,7 @@ import { Bird, Icon, IconButton, Keys } from "./icons";
 import { Palette } from "./Palette";
 import { hops } from "./route";
 import { Session } from "./Session";
+import { Snippets } from "./Snippets";
 
 interface Tab {
   id: string;
@@ -23,6 +24,14 @@ export function App() {
   const [active, setActive] = useState<string | null>(null);
   const [form, setForm] = useState<{ host: api.Host | null } | null>(null);
   const [deleting, setDeleting] = useState<api.Host | null>(null);
+  const [snippets, setSnippets] = useState<api.Snippet[]>([]);
+  const [managing, setManaging] = useState(false);
+  const pasters = useRef(new Map<string, (text: string) => void>());
+  const loadSnippets = useCallback(async () => {
+    const all = await api.listSnippets();
+    setSnippets(all.sort((a, b) => a.name.localeCompare(b.name)));
+  }, []);
+  useEffect(() => void loadSnippets(), [loadSnippets]);
   const [palette, setPalette] = useState(false);
   const [notice, setNotice] = useState<string[]>([]);
 
@@ -43,6 +52,7 @@ export function App() {
   const close = useCallback((id: string) => {
     setTabs((t) => {
       const left = t.filter((x) => x.id !== id);
+      pasters.current.delete(id);
       setActive((a) => (a === id ? left.at(-1)?.id ?? null : a));
       return left;
     });
@@ -164,12 +174,14 @@ export function App() {
             onResult={(r) => setResult(t.host.id, r)}
             onState={(live) => setTabs((all) => all.map((x) => (x.id === t.id ? { ...x, live } : x)))}
             onClose={() => close(t.id)}
+            onPaster={(paste) => pasters.current.set(t.id, paste)}
           />
         ))}
       </div>
 
-      {palette && <Palette hosts={hosts} onConnect={connect} onAdd={(draft) => { setPalette(false); setActive(null); setForm({ host: draft ?? null }); }} onClose={() => setPalette(false)} />}
+      {palette && <Palette hosts={hosts} snippets={snippets} onPaste={active ? (sn) => { setPalette(false); pasters.current.get(active)?.(sn.command); } : null} onSnippets={() => { setPalette(false); setManaging(true); }} onConnect={connect} onAdd={(draft) => { setPalette(false); setActive(null); setForm({ host: draft ?? null }); }} onClose={() => setPalette(false)} />}
       {form && <HostForm host={form.host} hosts={hosts} onClose={() => setForm(null)} onSaved={(h) => { setForm(null); setSelected(h.id); setResults(({ [h.id]: _, ...rest }) => rest); void load(); }} />}
+      {managing && <Snippets snippets={snippets} onChanged={loadSnippets} onClose={() => setManaging(false)} />}
       {deleting && (
         <Dialog label={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)}>
           <div className="dialog-body">

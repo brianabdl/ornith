@@ -25,13 +25,15 @@ function appKey(e: KeyboardEvent) {
   return (e.ctrlKey && e.shiftKey && ["KeyK", "KeyW"].includes(e.code)) || (e.ctrlKey && e.code === "Tab");
 }
 
-export function Session({ host, hosts, visible, onResult, onState, onClose }: {
+export function Session({ host, hosts, visible, onResult, onState, onClose, onPaster }: {
   host: api.Host;
   hosts: api.Host[];
   visible: boolean;
   onResult: (result: Result) => void;
   onState: (live: boolean) => void;
   onClose: () => void;
+  /** Receives this session's paste, so snippets go through the same checks as the clipboard. */
+  onPaster: (paste: (text: string) => void) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const term = useRef<Terminal>(null);
@@ -43,8 +45,8 @@ export function Session({ host, hosts, visible, onResult, onState, onClose }: {
   const [pasting, setPasting] = useState<string | null>(null);
   const guarded = useRef(false);
   guarded.current = host.group === "production";
-  const report = useRef({ onResult, onState, onClose });
-  report.current = { onResult, onState, onClose };
+  const report = useRef({ onResult, onState, onClose, onPaster });
+  report.current = { onResult, onState, onClose, onPaster };
 
   const connect = useCallback(async () => {
     const t = term.current!;
@@ -121,6 +123,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose }: {
       const text = e.clipboardData?.getData("text/plain");
       if (text) paste(text);
     };
+    report.current.onPaster((text) => { paste(text); t.focus(); });
     box.current!.addEventListener("paste", onPaste, true);
     const pasteTarget = box.current!;
 

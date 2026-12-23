@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { type Host, quickHost } from "./api";
+import { type Host, type Snippet, quickHost } from "./api";
 import { Dialog } from "./dialogs";
 import { Icon, type IconName, Keys } from "./icons";
 import { via } from "./route";
@@ -19,8 +19,12 @@ function rank({ name, note }: Item, wanted: string) {
   return note.toLowerCase().includes(wanted) ? 2 : 3;
 }
 
-export function Palette({ hosts, onConnect, onAdd, onClose }: {
+export function Palette({ hosts, snippets, onConnect, onAdd, onPaste, onSnippets, onClose }: {
   hosts: Host[];
+  snippets: Snippet[];
+  /** Missing when no session is in front, so there is nowhere to paste. */
+  onPaste: ((snippet: Snippet) => void) | null;
+  onSnippets: () => void;
   onConnect: (host: Host) => void;
   onAdd: (draft?: Host) => void;
   onClose: () => void;
@@ -30,7 +34,9 @@ export function Palette({ hosts, onConnect, onAdd, onClose }: {
   const wanted = text.trim().toLowerCase();
   const items: (Item & { rank: number })[] = [
     ...hosts.map((h) => ({ icon: "server" as const, name: h.name, note: `${h.address}, ${via(h, hosts)}`, run: () => onConnect(h) })),
+    ...(onPaste ? snippets.map((sn) => ({ icon: "snippet" as const, name: sn.name, note: sn.command.split("\n")[0] ?? "", run: () => onPaste(sn) })) : []),
     { icon: "plus" as const, name: "Add host", note: "", run: () => onAdd() },
+    { icon: "snippet" as const, name: "Snippets", note: "Save and edit commands", run: onSnippets },
   ]
     .map((item) => ({ ...item, rank: rank(item, wanted) }))
     .filter((i) => i.rank < 3)

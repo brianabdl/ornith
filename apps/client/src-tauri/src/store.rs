@@ -1,4 +1,4 @@
-use crate::model::{Host, HostStop};
+use crate::model::{Host, HostStop, Snippet};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -97,6 +97,64 @@ impl HostStore {
         replace_file(&self.path, &serde_json::to_vec_pretty(&file).unwrap())
             .map_err(|e| format!("Could not save your hosts: {e}"))?;
         self.hosts = file.hosts;
+        Ok(())
+    }
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct SnippetFile {
+    version: u32,
+    snippets: Vec<Snippet>,
+}
+
+/// Saved commands, kept in their own JSON file beside the hosts.
+pub struct SnippetStore {
+    path: PathBuf,
+    snippets: Vec<Snippet>,
+}
+
+impl SnippetStore {
+    pub fn open(path: PathBuf) -> io::Result<Self> {
+        let snippets = match fs::read(&path) {
+            Ok(bytes) => serde_json::from_slice::<SnippetFile>(&bytes)?.snippets,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => vec![],
+            Err(e) => return Err(e),
+        };
+        Ok(Self { path, snippets })
+    }
+
+    pub fn all(&self) -> &[Snippet] {
+        &self.snippets
+    }
+
+    pub fn save(&mut self, snippet: Snippet) -> Result<(), String> {
+        if snippet.name.trim().is_empty() || snippet.command.trim().is_empty() {
+            return Err("Give the snippet a name and a command.".into());
+        }
+        if self
+            .snippets
+            .iter()
+            .any(|s| s.id != snippet.id && s.name == snippet.name)
+        {
+            return Err(format!("There is already a snippet called {}.", snippet.name));
+        }
+        let mut snippets = self.snippets.clone();
+        match snippets.iter_mut().find(|s| s.id == snippet.id) {
+            Some(old) => *old = snippet,
+            None => snippets.push(snippet),
+        }
+        self.write(snippets)
+    }
+
+    pub fn delete(&mut self, id: &str) -> Result<(), String> {
+        self.write(self.snippets.iter().filter(|s| s.id != id).cloned().collect())
+    }
+
+    fn write(&mut self, snippets: Vec<Snippet>) -> Result<(), String> {
+        let file = SnippetFile { version: 1, snippets };
+        replace_file(&self.path, &serde_json::to_vec_pretty(&file).unwrap())
+            .map_err(|e| format!("Could not save your snippets: {e}"))?;
+        self.snippets = file.snippets;
         Ok(())
     }
 }
@@ -209,5 +267,26 @@ pub(crate) mod tests {
         fs::write(&path, "not json").unwrap();
         assert!(HostStore::open(path.clone()).is_err());
         assert_eq!(fs::read_to_string(path).unwrap(), "not json");
+    }
+
+    #[test]
+    fn keeps_snippets_after_a_restart_and_refuses_duplicates() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("snippets.json");
+        let snippet = |id: &str, name: &str| Snippet {
+            id: id.into(),
+            name: name.into(),
+            command: "df -h /".into(),
+        };
+        let mut store = SnippetStore::open(path.clone()).unwrap();
+        store.save(snippet("a", "Disk")).unwrap();
+        assert!(store.save(snippet("b", "Disk")).is_err());
+        assert!(store.save(snippet("c", " ")).is_err());
+        assert_eq!(
+            SnippetStore::open(path.clone()).unwrap().all(),
+            [snippet("a", "Disk")]
+        );
+        store.delete("a").unwrap();
+        assert!(SnippetStore::open(path).unwrap().all().is_empty());
     }
 }

@@ -50,3 +50,12 @@ pub enum HostStop {
         token_id: Option<String>,
     },
 }
+
+/// A saved command. Pasting it never presses Enter.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snippet {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+}
