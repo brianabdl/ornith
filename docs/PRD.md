@@ -202,13 +202,16 @@ Done only when its check passes and the work is on `main`.
 | Desktop shell | SES-4, AUTH-5 | Done | The app opens on the owner's Linux machine and one million lines stay smooth |
 | Hosts screen | HOST-1 to 3 | Done | Hosts survive a restart, import matches `~/.ssh/config` |
 | Session screen | SES-1 to 3 | Done | `vim`, `top` and `tmux` work, and a dropped connection can be reopened |
-| Real tunnel check | ROUTE-4 | Not started | The owner connects through his own Cloudflare Tunnel |
+| Real tunnel check | ROUTE-4 | Done | The owner connects through his own Cloudflare Tunnel |
 
 **Known now**
 
 - The app runs on the owner's CachyOS machine and on Ubuntu. It has not run on Windows
   or macOS yet.
-- The Cloudflare Tunnel test uses a local stand-in, so a real tunnel is still unproven.
+- A real Cloudflare Tunnel works without `cloudflared`: sign-in in 0.9 to 1.1 s once the
+  tunnel is warm, against 2.5 to 3.6 s for OpenSSH through `cloudflared`. The first
+  connection of the day took 5.3 s. Automated tests still use a local stand-in.
+- M1 closes when the owner connects through the tunnel from the app itself.
 - `npm run test:window` measures the built app on the owner's machine against a local
   OpenSSH server: start 0.46 to 0.70 s, typing delay 3 to 4 ms, one million lines in
   1.3 to 1.4 s, longest frame gap 35 to 89 ms. The higher figures came while the
@@ -289,7 +292,6 @@ In progress and the log says why.
 
 | Question | Needed by |
 |---|---|
-| Which Cloudflare Tunnel can we test against? | End of M1 |
 | Who pays for hosted sync? | M5 |
 
 ## 12. Progress log
@@ -298,6 +300,7 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
+| 23 Dec 2026 | Real Cloudflare Tunnel check: the route library reached the owner's server through his tunnel, without `cloudflared` and without an Access token | A program using the app's connection code signed in with the SSH agent, opened a shell and ran commands in it; the host key matched `~/.ssh/known_hosts` and the key OpenSSH saw through `cloudflared` | |
 | 23 Dec 2026 | Public repository: license, CI on Linux, Windows and macOS, release builds from tags, screenshots, contribution and security guides | `.deb`, `.rpm` and AppImage built and started on the owner's machine; CI results on GitHub | |
 | 23 Dec 2026 | Fixed: one million lines froze the window for up to 120 ms at the start, because output went out in hundreds of tiny pieces. While the window is busy drawing, output now waits to be sent in larger pieces | `npm run test:window`: longest frame gap 35 to 46 ms, was 94 to 126 ms; typing delay unchanged at 3 ms | |
 | 23 Dec 2026 | Window test: start time, typing delay and one million lines, measured in the built app | Passes 2 runs in a row on the owner's machine | |
