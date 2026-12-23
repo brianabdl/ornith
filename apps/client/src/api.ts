@@ -58,12 +58,12 @@ export const deleteHost = (id: string) => invoke<void>("delete_host", { id });
 export const importSshConfig = () => invoke<{ added: number; notes: string[] }>("import_ssh_config");
 export const rememberSecret = (key: string, value: string) => invoke<void>("remember_secret", { key, value });
 export const trustServer = ({ host, port, key }: TrustNeed) => invoke<void>("trust_server", { host, port, key });
-export const testRoute = (hostId: string, onStep: (step: Step) => void) =>
-  invoke<void>("test_route", { hostId, steps: channel(onStep) });
+export const testRoute = (host: Host, onStep: (step: Step) => void) =>
+  invoke<void>("test_route", { host, steps: channel(onStep) });
 
 export const openSession = (
   session: string,
-  hostId: string,
+  host: Host,
   columns: number,
   rows: number,
   on: {
@@ -74,7 +74,7 @@ export const openSession = (
 ) =>
   invoke<void>("open_session", {
     session,
-    hostId,
+    host,
     columns,
     rows,
     steps: channel(on.step),
@@ -87,3 +87,21 @@ export const resize = (session: string, columns: number, rows: number) =>
   invoke<void>("resize", { session, columns, rows });
 export const drawn = (session: string, bytes: number) => invoke<void>("drawn", { session, bytes });
 export const closeSession = (session: string) => invoke<void>("close_session", { session });
+
+/**
+ * Reads `[user@]host[:port]` as typed in the palette. The host is not saved; its id
+ * starts with "quick:", which the app accepts in place of a saved host.
+ */
+export function quickHost(text: string): Host | null {
+  const found = /^(?:([^@\s]+)@)?([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::(\d{1,5}))?$/.exec(text.trim());
+  if (!found) return null;
+  const [, user = "", address = "", port = "22"] = found;
+  const number = Number(port);
+  if (number < 1 || number > 65535 || !user && !/[.[]/.test(address) && address !== "localhost") return null;
+  const bare = address.replace(/^\[|\]$/g, "");
+  const name = `${user ? `${user}@` : ""}${bare}${number === 22 ? "" : `:${number}`}`;
+  return {
+    id: `quick:${name}`, name, address: bare, port: number, user, group: "other",
+    signIn: { type: "automatic" }, route: [], onConnect: "",
+  };
+}

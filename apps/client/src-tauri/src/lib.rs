@@ -90,11 +90,20 @@ fn trust_server(app: Ornith, host: String, port: u16, key: String) -> Result<(),
     app.trust.trust(&host, port, &key).map_err(|e| e.to_string())
 }
 
-fn make_plan(app: &App, host_id: &str) -> Result<Plan, Problem> {
+/// Hosts opened from the palette without saving carry an id with this prefix.
+const UNSAVED: &str = "quick:";
+
+/// The saved version of `given`, or `given` itself when it was never saved.
+fn current(app: &App, given: Host) -> Result<Host, Problem> {
+    match app.hosts.lock().unwrap().get(&given.id) {
+        Some(saved) => Ok(saved.clone()),
+        None if given.id.starts_with(UNSAVED) => Ok(given),
+        None => Err(Problem::new("This host was deleted", "")),
+    }
+}
+
+fn make_plan(app: &App, host: &Host) -> Result<Plan, Problem> {
     let hosts = app.hosts.lock().unwrap();
-    let host = hosts
-        .get(host_id)
-        .ok_or_else(|| Problem::new("This host was deleted", ""))?;
     let secrets = app.secrets.lock().unwrap();
     plan::plan(host, |id| hosts.get(id).cloned(), &secrets).map_err(|missing| match missing {
         Missing::Host => Problem::new("A jump host on this route was deleted", "Edit the route."),
@@ -131,8 +140,8 @@ async fn reach(app: &App, plan: &Plan, steps: &Channel<Step>) -> Result<Connecti
 }
 
 #[tauri::command]
-async fn test_route(app: Ornith<'_>, host_id: String, steps: Channel<Step>) -> Result<(), Problem> {
-    let plan = make_plan(&app, &host_id)?;
+async fn test_route(app: Ornith<'_>, host: Host, steps: Channel<Step>) -> Result<(), Problem> {
+    let plan = make_plan(&app, &current(&app, host)?)?;
     reach(&app, &plan, &steps).await?.close().await;
     Ok(())
 }
@@ -144,21 +153,16 @@ async fn test_route(app: Ornith<'_>, host_id: String, steps: Channel<Step>) -> R
 async fn open_session(
     app: Ornith<'_>,
     session: String,
-    host_id: String,
+    host: Host,
     columns: u32,
     rows: u32,
     steps: Channel<Step>,
     output: Channel<InvokeResponseBody>,
     ended: Channel<Ended>,
 ) -> Result<(), Problem> {
-    let plan = make_plan(&app, &host_id)?;
-    let first = app
-        .hosts
-        .lock()
-        .unwrap()
-        .get(&host_id)
-        .map(|h| h.on_connect.clone())
-        .unwrap_or_default();
+    let host = current(&app, host)?;
+    let plan = make_plan(&app, &host)?;
+    let first = host.on_connect;
     let last = plan.route.stops.len();
     let (live, inbox) = app.sessions.start(&session);
     let opening = async {

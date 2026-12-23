@@ -54,9 +54,11 @@ cargo install tauri-driver --locked
 npm run tauri build -- --no-bundle
 npm run test:window
 npm run test:paste
+npm run test:quick
 ```
 
 `test:paste` checks that several lines pasted into a production host ask first.
+`test:quick` checks that an address typed in the palette connects without saving a host.
 
 `npm run screenshots` retakes the images in `docs/screenshots` the same way.
 

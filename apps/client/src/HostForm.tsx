@@ -60,7 +60,7 @@ export function HostForm({ host, hosts, onSaved, onClose }: {
   const set = (change: Partial<Host>) => setDraft((d) => ({ ...d, ...change }));
   const setRoute = (change: (route: Stop[]) => Stop[]) => setDraft((d) => ({ ...d, route: change([...d.route]) }));
   const others = hosts.filter((h) => h.id !== draft.id);
-  const title = host ? `Edit ${host.name}` : "Add a host";
+  const title = host?.id ? `Edit ${host.name}` : "Add a host";
 
   async function save() {
     try {

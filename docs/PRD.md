@@ -228,7 +228,7 @@ helpers, then larger features, and last the work that needs outside setup.
 | Work | Covers | Status | Done when |
 |---|---|---|---|
 | Paste guard | SES-6 | Done | Pasting two or more lines into a Production host asks first; Other hosts paste at once |
-| Quick connect | HOST-4 | Not started | Typing `user@host` in the palette connects, and nothing is saved unless asked |
+| Quick connect | HOST-4 | Done | Typing `user@host` in the palette connects, and nothing is saved unless asked |
 | Snippets | SNIP-1 | Not started | Saved commands survive a restart, are found by search and paste without Enter |
 | Port forwards | FWD-1 | Not started | Local, remote and SOCKS forwards carry traffic in tests against OpenSSH, and listen on `127.0.0.1` unless changed |
 | Files | FILE-1 | Not started | Browse, upload, download, rename and delete work over every kind of route in tests, and a 1 GB upload completes |
@@ -324,6 +324,7 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
+| 23 Dec 2026 | Quick connect: typing `[user@]host[:port]` in the palette offers to connect once or to save it as a host. An unsaved host signs in automatically and is never written to the host list | `npm run test:quick` in the built app: Enter connects and the shell works, the tab is named after the address, the host list is unchanged, and Save opens the host form filled in; the paste and window tests still pass | |
 | 23 Dec 2026 | Paste guard: several lines pasted into a Production host, by keyboard, middle click or the context menu, show the lines and ask first; Cancel is the default | `npm run test:paste` in the built app: one line pastes at once, Cancel pastes nothing, Paste runs every line, Other hosts paste without asking; `npm run test:window` still passes | |
 | 23 Dec 2026 | M1 done: the owner connected to his server through his Cloudflare Tunnel from the app | Used by hand: the route bar showed Cloudflare 522 ms and the server 647 ms, and the shell worked | `checkpoint/m1-connect` |
 | 23 Dec 2026 | Real Cloudflare Tunnel check: the route library reached the owner's server through his tunnel, without `cloudflared` and without an Access token | A program using the app's connection code signed in with the SSH agent, opened a shell and ran commands in it; the host key matched `~/.ssh/known_hosts` and the key OpenSSH saw through `cloudflared` | |

@@ -60,7 +60,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose }: {
     setProblem(null);
     setTook([]);
     try {
-      await api.openSession(id, host.id, t.cols, t.rows, {
+      await api.openSession(id, host, t.cols, t.rows, {
         step: ({ stop, milliseconds }) => {
           steps[stop] = milliseconds;
           if (mine()) setTook([...steps]);

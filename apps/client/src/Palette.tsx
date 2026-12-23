@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Host } from "./api";
+import { type Host, quickHost } from "./api";
 import { Dialog } from "./dialogs";
 import { Icon, type IconName, Keys } from "./icons";
 import { via } from "./route";
@@ -22,19 +22,28 @@ function rank({ name, note }: Item, wanted: string) {
 export function Palette({ hosts, onConnect, onAdd, onClose }: {
   hosts: Host[];
   onConnect: (host: Host) => void;
-  onAdd: () => void;
+  onAdd: (draft?: Host) => void;
   onClose: () => void;
 }) {
   const [text, setText] = useState("");
   const [picked, setPicked] = useState(0);
   const wanted = text.trim().toLowerCase();
-  const items: Item[] = [
+  const items: (Item & { rank: number })[] = [
     ...hosts.map((h) => ({ icon: "server" as const, name: h.name, note: `${h.address}, ${via(h, hosts)}`, run: () => onConnect(h) })),
-    { icon: "plus" as const, name: "Add host", note: "", run: onAdd },
+    { icon: "plus" as const, name: "Add host", note: "", run: () => onAdd() },
   ]
     .map((item) => ({ ...item, rank: rank(item, wanted) }))
     .filter((i) => i.rank < 3)
     .sort((a, b) => a.rank - b.rank);
+  // Typing an address offers to connect to it once, or to save it as a host.
+  const quick = quickHost(text);
+  if (quick && !hosts.some((h) => h.name === quick.name)) {
+    const at = items.findIndex((i) => i.rank > 0 || i.name === "Add host");
+    items.splice(at < 0 ? items.length : at, 0,
+      { icon: "server", name: `Connect to ${quick.name}`, note: "Not saved", rank: 0, run: () => onConnect(quick) },
+      { icon: "plus", name: `Save ${quick.name} as a host`, note: "", rank: 0, run: () => onAdd({ ...quick, id: "" }) },
+    );
+  }
   const current = Math.min(picked, items.length - 1);
 
   return (

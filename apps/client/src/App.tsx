@@ -52,7 +52,7 @@ export function App() {
     const milliseconds: number[] = [];
     setResult(host.id, { milliseconds: [], problem: null, testing: true });
     try {
-      await api.testRoute(host.id, (step) => {
+      await api.testRoute(host, (step) => {
         milliseconds[step.stop] = step.milliseconds;
         setResult(host.id, { milliseconds: [...milliseconds], problem: null, testing: true });
       });
@@ -168,7 +168,7 @@ export function App() {
         ))}
       </div>
 
-      {palette && <Palette hosts={hosts} onConnect={connect} onAdd={() => { setPalette(false); setActive(null); setForm({ host: null }); }} onClose={() => setPalette(false)} />}
+      {palette && <Palette hosts={hosts} onConnect={connect} onAdd={(draft) => { setPalette(false); setActive(null); setForm({ host: draft ?? null }); }} onClose={() => setPalette(false)} />}
       {form && <HostForm host={form.host} hosts={hosts} onClose={() => setForm(null)} onSaved={(h) => { setForm(null); setSelected(h.id); setResults(({ [h.id]: _, ...rest }) => rest); void load(); }} />}
       {deleting && (
         <Dialog label={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)}>
