@@ -18,6 +18,7 @@
     "test:paste": "node tests/paste.mjs",
     "test:quick": "node tests/quick.mjs",
     "test:snippets": "node tests/snippets.mjs",
+    "test:forwards": "node tests/forwards.mjs",
     "screenshots": "node tests/screenshots.mjs"
   },
   "dependencies": {

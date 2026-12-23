@@ -2,11 +2,13 @@
 
 mod connect;
 mod error;
+mod forward;
 mod shell;
 mod trust;
 
 pub use connect::{Connection, Progress, connect};
 pub use error::Error;
+pub use forward::{Forward, Kind as ForwardKind, forward};
 pub use ornith_route::{RouteError, ServiceToken};
 pub use shell::{Output, ShellReader, ShellWriter, open_shell};
 pub use trust::TrustStore;

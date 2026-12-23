@@ -499,3 +499,132 @@ async fn echoes_typing_without_delay() {
     eprintln!("slowest echo {slowest:?}");
     assert!(slowest < Duration::from_millis(100), "{slowest:?}");
 }
+
+/// A server that answers every line with the same line in capitals.
+async fn shouting() -> u16 {
+    listen(|mut stream| async move {
+        let mut buffer = [0; 1024];
+        while let Ok(n @ 1..) = stream.read(&mut buffer).await {
+            let loud = buffer[..n].to_ascii_uppercase();
+            if stream.write_all(&loud).await.is_err() {
+                break;
+            }
+        }
+    })
+    .await
+}
+
+/// Sends `said` and reads an answer as long as it.
+async fn ask(stream: &mut TcpStream, said: &[u8]) -> Vec<u8> {
+    hear(stream, said, said.len()).await
+}
+
+async fn hear(stream: &mut TcpStream, said: &[u8], length: usize) -> Vec<u8> {
+    stream.write_all(said).await.unwrap();
+    let mut heard = vec![0; length];
+    stream.read_exact(&mut heard).await.unwrap();
+    heard
+}
+
+const HERE: &str = "127.0.0.1:0";
+
+#[tokio::test]
+async fn forwards_a_local_port() {
+    let server = Server::start();
+    let connection = connect(&server.route(vec![]), &server.trust(), |_| ())
+        .await
+        .unwrap();
+    let kind = ForwardKind::Local {
+        host: "127.0.0.1".into(),
+        port: shouting().await,
+    };
+    let forward = forward(&connection, kind, HERE.parse().unwrap()).await.unwrap();
+    assert!(forward.listening.ip().is_loopback());
+    // Two connections at once, to check they do not share a channel.
+    let mut one = TcpStream::connect(forward.listening).await.unwrap();
+    let mut two = TcpStream::connect(forward.listening).await.unwrap();
+    assert_eq!(ask(&mut one, b"hello").await, b"HELLO");
+    assert_eq!(ask(&mut two, b"there").await, b"THERE");
+    // A large exchange arrives whole.
+    let big = vec![b'a'; 4 << 20];
+    let (mut read, mut write) = one.into_split();
+    let sent = tokio::spawn(async move { write.write_all(&big).await.unwrap() });
+    let mut back = vec![0; 4 << 20];
+    read.read_exact(&mut back).await.unwrap();
+    sent.await.unwrap();
+    assert!(back.iter().all(|&b| b == b'A'));
+
+    forward.stop().await;
+    connection.close().await;
+}
+
+#[tokio::test]
+async fn forwards_a_remote_port() {
+    let server = Server::start();
+    let connection = connect(&server.route(vec![]), &server.trust(), |_| ())
+        .await
+        .unwrap();
+    let kind = ForwardKind::Remote {
+        host: "127.0.0.1".into(),
+        port: shouting().await,
+    };
+    let forward = forward(&connection, kind, HERE.parse().unwrap()).await.unwrap();
+    assert_ne!(forward.listening.port(), 0);
+    // The server listens; connecting to it there reaches the shouting server here.
+    let mut there = TcpStream::connect(forward.listening).await.unwrap();
+    assert_eq!(ask(&mut there, b"far away").await, b"FAR AWAY");
+    drop(there);
+
+    let port = forward.listening;
+    forward.stop().await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(
+        TcpStream::connect(port).await.is_err(),
+        "the server still listens after stop"
+    );
+    connection.close().await;
+}
+
+#[tokio::test]
+async fn forwards_through_socks() {
+    let server = Server::start();
+    let connection = connect(&server.route(vec![]), &server.trust(), |_| ())
+        .await
+        .unwrap();
+    let forward = forward(&connection, ForwardKind::Socks, HERE.parse().unwrap())
+        .await
+        .unwrap();
+    let target = shouting().await;
+
+    // By name, as browsers usually ask.
+    let mut proxy = TcpStream::connect(forward.listening).await.unwrap();
+    assert_eq!(hear(&mut proxy, &[5, 1, 0], 2).await, [5, 0]);
+    let mut request = vec![5, 1, 0, 3, 9];
+    request.extend(b"localhost");
+    request.extend(target.to_be_bytes());
+    assert_eq!(hear(&mut proxy, &request, 10).await[..2], [5, 0]);
+    assert_eq!(ask(&mut proxy, b"socks").await, b"SOCKS");
+
+    // A port with nothing behind it is refused, not left hanging.
+    let mut proxy = TcpStream::connect(forward.listening).await.unwrap();
+    assert_eq!(hear(&mut proxy, &[5, 1, 0], 2).await, [5, 0]);
+    let mut request = vec![5, 1, 0, 1, 127, 0, 0, 1];
+    request.extend(free_port().to_be_bytes());
+    assert_eq!(hear(&mut proxy, &request, 10).await[..2], [5, 4]);
+
+    forward.stop().await;
+    connection.close().await;
+}
+
+#[tokio::test]
+async fn says_when_a_port_is_taken() {
+    let server = Server::start();
+    let connection = connect(&server.route(vec![]), &server.trust(), |_| ())
+        .await
+        .unwrap();
+    let taken = TcpListener::bind(HERE).await.unwrap();
+    let at = taken.local_addr().unwrap();
+    let failed = forward(&connection, ForwardKind::Socks, at).await.err().unwrap();
+    assert!(matches!(failed, Error::ForwardRefused(_)), "{failed:?}");
+    connection.close().await;
+}

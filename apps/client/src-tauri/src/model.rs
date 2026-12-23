@@ -13,6 +13,30 @@ pub struct Host {
     pub sign_in: SignIn,
     pub route: Vec<HostStop>,
     pub on_connect: String,
+    /// Started each time a session to this host opens.
+    #[serde(default)]
+    pub forwards: Vec<HostForward>,
+}
+
+/// A saved port forward. Listens on `bind_address`, which is `127.0.0.1` unless the
+/// user changes it, so other machines cannot use the forward by accident.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HostForward {
+    pub kind: ForwardKind,
+    pub bind_address: String,
+    pub bind_port: u16,
+    /// Unused by SOCKS forwards, which connect wherever the client asks.
+    pub host: String,
+    pub port: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ForwardKind {
+    Local,
+    Remote,
+    Socks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

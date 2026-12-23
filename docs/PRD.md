@@ -230,7 +230,7 @@ helpers, then larger features, and last the work that needs outside setup.
 | Paste guard | SES-6 | Done | Pasting two or more lines into a Production host asks first; Other hosts paste at once |
 | Quick connect | HOST-4 | Done | Typing `user@host` in the palette connects, and nothing is saved unless asked |
 | Snippets | SNIP-1 | Done | Saved commands survive a restart, are found by search and paste without Enter |
-| Port forwards | FWD-1 | Not started | Local, remote and SOCKS forwards carry traffic in tests against OpenSSH, and listen on `127.0.0.1` unless changed |
+| Port forwards | FWD-1 | Done | Local, remote and SOCKS forwards carry traffic in tests against OpenSSH, and listen on `127.0.0.1` unless changed |
 | Files | FILE-1 | Not started | Browse, upload, download, rename and delete work over every kind of route in tests, and a 1 GB upload completes |
 | Route editor | ROUTE-7 | Not started | A route is built by dragging stops, and each stop can be tested on its own |
 | Cloudflare browser sign-in | ROUTE-8 | Not started | The owner reaches a host behind Cloudflare Access after signing in through the browser, with no service token |
@@ -324,6 +324,7 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
+| 23 Dec 2026 | Port forwards: local, remote and SOCKS5 forwards are saved on a host, start with each session and stop when it closes. They listen on `127.0.0.1` unless changed, and the host form warns when they do not. A port that is taken is shown in the route bar; the shell still opens | 4 tests against OpenSSH (local with 4 MB both ways, remote, SOCKS by name and refused, taken port); `npm run test:forwards` in the built app: all three carry traffic and stop with the session | |
 | 23 Dec 2026 | Snippets: saved commands are kept in `snippets.json`, edited in a Snippets dialog and pasted from the palette into the session in front. A trailing line break is dropped and pasting goes through the paste guard | `npm run test:snippets` across two starts of the built app: saved, found by search after the restart, not run on paste, run after Enter; a store test covers duplicates and empty snippets | |
 | 23 Dec 2026 | Quick connect: typing `[user@]host[:port]` in the palette offers to connect once or to save it as a host. An unsaved host signs in automatically and is never written to the host list | `npm run test:quick` in the built app: Enter connects and the shell works, the tab is named after the address, the host list is unchanged, and Save opens the host form filled in; the paste and window tests still pass | |
 | 23 Dec 2026 | Paste guard: several lines pasted into a Production host, by keyboard, middle click or the context menu, show the lines and ask first; Cancel is the default | `npm run test:paste` in the built app: one line pastes at once, Cancel pastes nothing, Paste runs every line, Other hosts paste without asking; `npm run test:window` still passes | |

@@ -43,6 +43,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
   const [took, setTook] = useState<number[]>([]);
   const [problem, setProblem] = useState<api.Problem | null>(null);
   const [pasting, setPasting] = useState<string | null>(null);
+  const [forwards, setForwards] = useState<api.Forwarding[]>([]);
   const guarded = useRef(false);
   guarded.current = host.group === "production";
   const report = useRef({ onResult, onState, onClose, onPaster });
@@ -62,7 +63,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
     setProblem(null);
     setTook([]);
     try {
-      await api.openSession(id, host, t.cols, t.rows, {
+      const started = await api.openSession(id, host, t.cols, t.rows, {
         step: ({ stop, milliseconds }) => {
           steps[stop] = milliseconds;
           if (mine()) setTook([...steps]);
@@ -81,6 +82,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
         },
       });
       if (!mine()) return;
+      setForwards(started);
       setState("live");
       report.current.onState(true);
       report.current.onResult({ milliseconds: steps, problem: null, testing: false });
@@ -212,6 +214,12 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
         {path.map((h, i) => (
           <span key={i} className={h.outside ? "outside" : "own"}>
             <i className="line" /><Icon name={h.icon} size={14} /><b>{h.name}</b>{took[i] !== undefined && <span className="quiet">{took[i]} ms</span>}
+          </span>
+        ))}
+        {state === "live" && forwards.map((f, i) => (
+          <span key={i} className={`forward ${f.problem ? "bad" : ""}`} title={f.problem ?? undefined}>
+            <Icon name="proxy" size={14} />
+            {f.problem ?? (f.kind === "socks" ? `SOCKS on ${f.listening}` : f.kind === "local" ? `${f.listening} → ${f.to}` : `server ${f.listening} → ${f.to}`)}
           </span>
         ))}
         {host.group === "production" && <span className="env dot production">Production</span>}

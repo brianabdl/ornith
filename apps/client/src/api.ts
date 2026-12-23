@@ -18,6 +18,23 @@ export interface Host {
   signIn: SignIn;
   route: Stop[];
   onConnect: string;
+  forwards: HostForward[];
+}
+
+export type ForwardKind = "local" | "remote" | "socks";
+export interface HostForward {
+  kind: ForwardKind;
+  bindAddress: string;
+  bindPort: number;
+  host: string;
+  port: number;
+}
+/** How a saved forward went when its session opened. */
+export interface Forwarding {
+  kind: ForwardKind;
+  listening: string | null;
+  to: string;
+  problem: string | null;
 }
 
 export type SecretNeed = { type: "secret"; key: string; label: string };
@@ -80,7 +97,7 @@ export const openSession = (
     ended: (code: number | null) => void;
   },
 ) =>
-  invoke<void>("open_session", {
+  invoke<Forwarding[]>("open_session", {
     session,
     host,
     columns,
@@ -110,6 +127,6 @@ export function quickHost(text: string): Host | null {
   const name = `${user ? `${user}@` : ""}${bare}${number === 22 ? "" : `:${number}`}`;
   return {
     id: `quick:${name}`, name, address: bare, port: number, user, group: "other",
-    signIn: { type: "automatic" }, route: [], onConnect: "",
+    signIn: { type: "automatic" }, route: [], onConnect: "", forwards: [],
   };
 }

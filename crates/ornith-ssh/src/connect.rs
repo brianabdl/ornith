@@ -5,6 +5,7 @@ use russh::keys::PublicKeyOrCertificate;
 use russh::keys::ssh_key::{Algorithm, HashAlg, PublicKey};
 use russh::keys::{PrivateKey, PrivateKeyWithHashAlg, agent::client::AgentClient, load_secret_key};
 use russh::{Disconnect, MethodKind};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -20,13 +21,18 @@ pub struct Progress {
 
 /// A signed-in connection. Jump hosts on the way stay open as long as it does.
 pub struct Connection {
-    pub(crate) target: Handle<Guard>,
+    pub(crate) target: Arc<Handle<Guard>>,
     jumps: Vec<Handle<Guard>>,
+    /// Where connections that arrive on a remote forward go, by the port on the server.
+    pub(crate) remote: Remote,
 }
+
+/// Remote forwards: port on the server, and the host and port to connect to here.
+pub(crate) type Remote = Arc<Mutex<HashMap<u32, (String, u16)>>>;
 
 impl Connection {
     pub async fn close(&self) {
-        for handle in std::iter::once(&self.target).chain(self.jumps.iter().rev()) {
+        for handle in std::iter::once(&*self.target).chain(self.jumps.iter().rev()) {
             let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
         }
     }
@@ -70,7 +76,7 @@ pub async fn connect(
                 }
                 Stop::Jump(server) => {
                     let stream = open(via, &jumps, &server.host, server.port).await?;
-                    jumps.push(sign_in(stream, server, trust).await?);
+                    jumps.push(sign_in(stream, server, trust, Remote::default()).await?);
                     Via::Jump
                 }
             })
@@ -85,16 +91,21 @@ pub async fn connect(
     let started = Instant::now();
     let last = route.stops.len();
     let server = &route.target;
+    let remote = Remote::default();
     let target = async {
         let stream = open(via, &jumps, &server.host, server.port).await?;
-        sign_in(stream, server, trust).await
+        sign_in(stream, server, trust, remote.clone()).await
     };
     let target = limit(target, &server.name).await.map_err(|e| (last, e))?;
     progress(Progress {
         stop: last,
         took: started.elapsed(),
     });
-    Ok(Connection { target, jumps })
+    Ok(Connection {
+        target: Arc::new(target),
+        jumps,
+        remote,
+    })
 }
 
 impl Stop {
@@ -141,6 +152,7 @@ pub(crate) struct Guard {
     port: u16,
     trusted: Vec<PublicKey>,
     verdict: Arc<Mutex<Option<Error>>>,
+    remote: Remote,
 }
 
 fn fingerprint(key: &PublicKey) -> String {
@@ -149,6 +161,31 @@ fn fingerprint(key: &PublicKey) -> String {
 
 impl client::Handler for Guard {
     type Error = Error;
+
+    async fn server_channel_open_forwarded_tcpip(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        _connected_address: &str,
+        connected_port: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: client::ChannelOpenHandle,
+        _session: &mut client::Session,
+    ) -> Result<(), Error> {
+        let to = self.remote.lock().unwrap().get(&connected_port).cloned();
+        match to {
+            Some((host, port)) => {
+                reply.accept().await;
+                tokio::spawn(crate::forward::deliver(channel, host, port));
+            }
+            None => {
+                reply
+                    .reject(russh::ChannelOpenFailure::AdministrativelyProhibited)
+                    .await
+            }
+        }
+        Ok(())
+    }
 
     async fn check_server_key(&mut self, shown: &PublicKeyOrCertificate) -> Result<bool, Error> {
         let shown = shown.public_key();
@@ -185,6 +222,7 @@ async fn sign_in(
     stream: BoxTransport,
     server: &Endpoint,
     trust: &Arc<TrustStore>,
+    remote: Remote,
 ) -> Result<Handle<Guard>, Error> {
     let trusted = trust.keys(&server.host, server.port)?;
     let mut config = client::Config {
@@ -208,6 +246,7 @@ async fn sign_in(
         port: server.port,
         trusted,
         verdict: verdict.clone(),
+        remote,
     };
     let connected = client::connect_stream(Arc::new(config), stream, guard).await;
     if let Some(problem) = verdict.lock().unwrap().take() {

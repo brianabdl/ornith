@@ -1,4 +1,4 @@
-use crate::model::{Host, HostStop, Snippet};
+use crate::model::{ForwardKind, Host, HostStop, Snippet};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -87,6 +87,17 @@ impl HostStore {
             };
             if !good {
                 return Err("Fill in every stop on the route.".into());
+            }
+        }
+        for forward in &host.forwards {
+            if forward.bind_address.parse::<std::net::IpAddr>().is_err() {
+                return Err(format!(
+                    "{} is not an IP address to listen on.",
+                    forward.bind_address
+                ));
+            }
+            if forward.kind != ForwardKind::Socks && (!is_address(&forward.host) || forward.port == 0) {
+                return Err("Give every forward the address and port it connects to.".into());
             }
         }
         Ok(())
@@ -187,6 +198,7 @@ pub(crate) mod tests {
             sign_in: SignIn::Automatic,
             route,
             on_connect: String::new(),
+            forwards: vec![],
         }
     }
 

@@ -34,6 +34,10 @@ pub enum Error {
     Ssh(Box<russh::Error>),
     #[error("could not update the trusted keys: {0}")]
     Trust(std::io::Error),
+    #[error("could not listen on {0}")]
+    ForwardRefused(String),
+    #[error("a forwarded connection failed: {0}")]
+    Forward(#[from] std::io::Error),
 }
 
 impl From<russh::Error> for Error {

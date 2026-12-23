@@ -111,6 +111,11 @@ impl Problem {
             Error::Trust(e) => Self::new("Could not check the trusted keys", e.to_string()),
             Error::Ssh(e) => Self::new(format!("The connection to {name} failed"), e.to_string()),
             Error::Route(e) => Self::from_route(name, e),
+            Error::ForwardRefused(place) => Self::new(
+                format!("Could not listen on {place}"),
+                "Another program may be using that port. Pick another one.",
+            ),
+            Error::Forward(e) => Self::new("A forwarded connection failed", e.to_string()),
         };
         Self {
             stop: Some(stop),

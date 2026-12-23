@@ -56,11 +56,13 @@ npm run test:window
 npm run test:paste
 npm run test:quick
 npm run test:snippets
+npm run test:forwards
 ```
 
 `test:paste` checks that several lines pasted into a production host ask first.
 `test:quick` checks that an address typed in the palette connects without saving a host.
 `test:snippets` checks that a saved command survives a restart and pastes without running.
+`test:forwards` checks that local, remote and SOCKS forwards start with a session and carry traffic.
 
 `npm run screenshots` retakes the images in `docs/screenshots` the same way.
 

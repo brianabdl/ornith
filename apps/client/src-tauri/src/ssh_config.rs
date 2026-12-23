@@ -89,6 +89,7 @@ pub fn read(path: &Path, home: &Path, existing: &[Host], new_id: impl Fn() -> St
             sign_in,
             route,
             on_connect: String::new(),
+            forwards: vec![],
         });
     }
     out
@@ -201,6 +202,7 @@ fn jump_host(text: &str, id: String) -> Host {
         sign_in: SignIn::Automatic,
         route: vec![],
         on_connect: String::new(),
+        forwards: vec![],
     }
 }
 

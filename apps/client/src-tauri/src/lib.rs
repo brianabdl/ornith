@@ -5,7 +5,7 @@ mod sessions;
 mod ssh_config;
 mod store;
 
-use model::{Host, Snippet};
+use model::{ForwardKind, Host, HostForward, Snippet};
 use ornith_ssh::{Connection, Error, TrustStore};
 use plan::{Missing, Plan, Secrets};
 use problem::Problem;
@@ -182,7 +182,7 @@ async fn open_session(
     steps: Channel<Step>,
     output: Channel<InvokeResponseBody>,
     ended: Channel<Ended>,
-) -> Result<(), Problem> {
+) -> Result<Vec<Forwarding>, Problem> {
     let host = current(&app, host)?;
     let plan = make_plan(&app, &host)?;
     let first = host.on_connect;
@@ -205,6 +205,18 @@ async fn open_session(
             return Err(problem);
         }
     };
+    // A forward that cannot start is reported beside the session; the shell still opens.
+    let mut running = vec![];
+    let mut forwarding = vec![];
+    for saved in &host.forwards {
+        match start_forward(&connection, saved).await {
+            Ok(forward) => {
+                forwarding.push(Forwarding::of(saved, Some(forward.listening.to_string()), None));
+                running.push(forward);
+            }
+            Err(problem) => forwarding.push(Forwarding::of(saved, None, Some(problem.title))),
+        }
+    }
 
     let sessions = app.sessions.clone();
     tauri::async_runtime::spawn(async move {
@@ -212,10 +224,63 @@ async fn open_session(
             let _ = output.send(InvokeResponseBody::Raw(bytes));
         };
         let code = sessions::run(&live, connection, reader, writer, inbox, draw).await;
+        drop(running);
         sessions.close(&session);
         let _ = ended.send(Ended { code });
     });
-    Ok(())
+    Ok(forwarding)
+}
+
+/// How a saved forward went when its session opened.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Forwarding {
+    kind: ForwardKind,
+    /// Where it listens, once it does.
+    listening: Option<String>,
+    /// Where connections go: `host:port`, or empty for SOCKS.
+    to: String,
+    problem: Option<String>,
+}
+
+impl Forwarding {
+    fn of(saved: &HostForward, listening: Option<String>, problem: Option<String>) -> Self {
+        let to = match saved.kind {
+            ForwardKind::Socks => String::new(),
+            _ => format!("{}:{}", saved.host, saved.port),
+        };
+        Self {
+            kind: saved.kind,
+            listening,
+            to,
+            problem,
+        }
+    }
+}
+
+async fn start_forward(connection: &Connection, saved: &HostForward) -> Result<ornith_ssh::Forward, Problem> {
+    let refused = |e: String| Problem::new(e, "");
+    let ip: std::net::IpAddr = saved
+        .bind_address
+        .parse()
+        .map_err(|_| refused(format!("{} is not an IP address", saved.bind_address)))?;
+    let kind = match saved.kind {
+        ForwardKind::Local => ornith_ssh::ForwardKind::Local {
+            host: saved.host.clone(),
+            port: saved.port,
+        },
+        ForwardKind::Remote => ornith_ssh::ForwardKind::Remote {
+            host: saved.host.clone(),
+            port: saved.port,
+        },
+        ForwardKind::Socks => ornith_ssh::ForwardKind::Socks,
+    };
+    ornith_ssh::forward(connection, kind, (ip, saved.bind_port).into())
+        .await
+        .map_err(|e| match e {
+            Error::ForwardRefused(place) => refused(format!("Could not listen on {place}")),
+            e => refused(e.to_string()),
+        })
 }
 
 // These run one after another on the main thread, which keeps typed text in order.

@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { type Group, type Host, type SignIn, type Stop, asProblem, saveHost } from "./api";
+import { type ForwardKind, type Group, type Host, type HostForward, type SignIn, type Stop, asProblem, saveHost } from "./api";
 import { Dialog } from "./dialogs";
 import { IconButton } from "./icons";
 
 const blank: Host = {
   id: "", name: "", address: "", port: 22, user: "", group: "other",
-  signIn: { type: "automatic" }, route: [], onConnect: "",
+  signIn: { type: "automatic" }, route: [], onConnect: "", forwards: [],
 };
 
 const newStop: Record<Stop["type"], (hosts: Host[]) => Stop> = {
@@ -14,6 +14,43 @@ const newStop: Record<Stop["type"], (hosts: Host[]) => Stop> = {
   socks5: () => ({ type: "socks5", host: "127.0.0.1", port: 1080 }),
   httpProxy: () => ({ type: "httpProxy", host: "", port: 8080 }),
 };
+
+const newForward: Record<ForwardKind, () => HostForward> = {
+  local: () => ({ kind: "local", bindAddress: "127.0.0.1", bindPort: 8080, host: "127.0.0.1", port: 80 }),
+  remote: () => ({ kind: "remote", bindAddress: "127.0.0.1", bindPort: 8080, host: "127.0.0.1", port: 3000 }),
+  socks: () => ({ kind: "socks", bindAddress: "127.0.0.1", bindPort: 1080, host: "", port: 0 }),
+};
+const forwardLabel: Record<ForwardKind, [string, string]> = {
+  local: ["Local forward", "Listen here, connect from the server to"],
+  remote: ["Remote forward", "Listen on the server, connect from here to"],
+  socks: ["SOCKS proxy", "Listen here; connections leave from the server"],
+};
+
+function ForwardFields({ forward, change }: { forward: HostForward; change: (f: HostForward) => void }) {
+  const set = (part: Partial<HostForward>) => change({ ...forward, ...part });
+  const [title, help] = forwardLabel[forward.kind];
+  return (
+    <>
+      <p className="forward-title"><b>{title}</b><span className="quiet">{help}</span></p>
+      <label className="field grow">Listen on
+        <input className="mono" required value={forward.bindAddress} aria-label={`${title}: listen address`} onChange={(e) => set({ bindAddress: e.target.value })} />
+      </label>
+      <label className="field port">Port
+        <input type="number" min={0} max={65535} required value={forward.bindPort} aria-label={`${title}: listen port`} onChange={(e) => set({ bindPort: Number(e.target.value) })} />
+      </label>
+      {forward.kind !== "socks" && (
+        <>
+          <label className="field grow">Connect to
+            <input className="mono" required value={forward.host} aria-label={`${title}: connect to`} onChange={(e) => set({ host: e.target.value })} />
+          </label>
+          <label className="field port">Port
+            <input type="number" min={1} max={65535} required value={forward.port} aria-label={`${title}: connect port`} onChange={(e) => set({ port: Number(e.target.value) })} />
+          </label>
+        </>
+      )}
+    </>
+  );
+}
 
 function StopFields({ stop, hosts, change }: { stop: Stop; hosts: Host[]; change: (s: Stop) => void }) {
   if (stop.type === "jump") {
@@ -55,7 +92,7 @@ export function HostForm({ host, hosts, onSaved, onClose }: {
   onSaved: (host: Host) => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState(host ?? blank);
+  const [draft, setDraft] = useState({ ...blank, ...host });
   const [error, setError] = useState("");
   const set = (change: Partial<Host>) => setDraft((d) => ({ ...d, ...change }));
   const setRoute = (change: (route: Stop[]) => Stop[]) => setDraft((d) => ({ ...d, route: change([...d.route]) }));
@@ -146,6 +183,27 @@ export function HostForm({ host, hosts, onSaved, onClose }: {
                 onClick={() => setRoute((r) => [...r, newStop[type](others)])}
               >
                 {label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Forwards</legend>
+          {draft.forwards.length === 0 && <p className="quiet">None. Forwards start with each session and stop when it closes.</p>}
+          {draft.forwards.map((forward, i) => (
+            <div key={i} className="stop-row forward-row">
+              <ForwardFields forward={forward} change={(f) => set({ forwards: draft.forwards.with(i, f) })} />
+              <IconButton icon="close" label="Remove this forward" onClick={() => set({ forwards: draft.forwards.toSpliced(i, 1) })} />
+            </div>
+          ))}
+          {draft.forwards.some((f) => !["127.0.0.1", "::1", "localhost"].includes(f.bindAddress.trim())) && (
+            <p className="bad">A forward that listens on an address other than 127.0.0.1 can be used by other machines on your network.</p>
+          )}
+          <div className="add-stops">
+            {(["local", "remote", "socks"] as const).map((kind) => (
+              <button key={kind} type="button" onClick={() => set({ forwards: [...draft.forwards, newForward[kind]()] })}>
+                {forwardLabel[kind][0]}
               </button>
             ))}
           </div>
