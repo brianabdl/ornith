@@ -231,15 +231,16 @@ helpers, then larger features, and last the work that needs outside setup.
 | Quick connect | HOST-4 | Done | Typing `user@host` in the palette connects, and nothing is saved unless asked |
 | Snippets | SNIP-1 | Done | Saved commands survive a restart, are found by search and paste without Enter |
 | Port forwards | FWD-1 | Done | Local, remote and SOCKS forwards carry traffic in tests against OpenSSH, and listen on `127.0.0.1` unless changed |
-| Files | FILE-1 | Not started | Browse, upload, download, rename and delete work over every kind of route in tests, and a 1 GB upload completes |
+| Files | FILE-1 | Done | Browse, upload, download, rename and delete work over every kind of route in tests, and a 1 GB upload completes |
 | Route editor | ROUTE-7 | Not started | A route is built by dragging stops, and each stop can be tested on its own |
 | Cloudflare browser sign-in | ROUTE-8 | Not started | The owner reaches a host behind Cloudflare Access after signing in through the browser, with no service token |
 | Split panes and search | SES-5 | Not started | Two panes in one tab work side by side, and search finds text in one million lines |
 
 **Known now**
 
-- Files need SFTP. `russh-sftp` is the likely dependency; it is checked for upkeep and
-  security before it is added.
+- Files use SFTP through `russh-sftp` 4.0 (Apache-2.0). Before adding it: last change
+  8 Dec 2026, not archived, no published security advisories. File pickers come from
+  the official Tauri dialog plugin.
 - Browser sign-in needs a host behind Cloudflare Access. The owner's tunnel has no
   Access policy yet; one has to be added before that item can be checked.
 - Hosts already take a list of stops in the host form. The route editor replaces that
@@ -324,6 +325,7 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
+| 23 Dec 2026 | Files: a panel beside the terminal browses the server over SFTP on the session's connection, makes folders, renames without replacing, deletes after asking (Cancel first) and uploads or downloads with progress. Transfers write to a temporary name and rename when complete | Tests against OpenSSH, directly and through a SOCKS proxy, a tunnel and a jump host: 3 MB both ways intact, rename, recursive delete; 1 GiB uploaded in 2.3 s (471 MB/s); `npm run test:files` in the built app passes 9 checks. The system file pickers are not driven by the test | |
 | 23 Dec 2026 | Port forwards: local, remote and SOCKS5 forwards are saved on a host, start with each session and stop when it closes. They listen on `127.0.0.1` unless changed, and the host form warns when they do not. A port that is taken is shown in the route bar; the shell still opens | 4 tests against OpenSSH (local with 4 MB both ways, remote, SOCKS by name and refused, taken port); `npm run test:forwards` in the built app: all three carry traffic and stop with the session | |
 | 23 Dec 2026 | Snippets: saved commands are kept in `snippets.json`, edited in a Snippets dialog and pasted from the palette into the session in front. A trailing line break is dropped and pasting goes through the paste guard | `npm run test:snippets` across two starts of the built app: saved, found by search after the restart, not run on paste, run after Enter; a store test covers duplicates and empty snippets | |
 | 23 Dec 2026 | Quick connect: typing `[user@]host[:port]` in the palette offers to connect once or to save it as a host. An unsaved host signs in automatically and is never written to the host list | `npm run test:quick` in the built app: Enter connects and the shell works, the tab is named after the address, the host list is unchanged, and Save opens the host form filled in; the paste and window tests still pass | |

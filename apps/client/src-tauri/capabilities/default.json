@@ -2,5 +2,5 @@
   "identifier": "default",
   "description": "What the main window may do",
   "windows": ["main"],
-  "permissions": ["core:default", "clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text"]
+  "permissions": ["core:default", "clipboard-manager:allow-read-text", "clipboard-manager:allow-write-text", "dialog:allow-open", "dialog:allow-save"]
 }

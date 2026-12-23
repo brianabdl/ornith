@@ -53,7 +53,7 @@ impl Server {
         let config = format!(
             "Port {port}\nListenAddress 127.0.0.1\nHostKey {}\nAuthorizedKeysFile {}\n\
              PasswordAuthentication no\nKbdInteractiveAuthentication no\nStrictModes no\n\
-             PidFile none\nUsePAM no\nPermitRootLogin yes\n",
+             PidFile none\nUsePAM no\nPermitRootLogin yes\nSubsystem sftp internal-sftp\n",
             host_key.display(),
             dir.path().join("allowed").display()
         );
@@ -626,5 +626,114 @@ async fn says_when_a_port_is_taken() {
     let at = taken.local_addr().unwrap();
     let failed = forward(&connection, ForwardKind::Socks, at).await.err().unwrap();
     assert!(matches!(failed, Error::ForwardRefused(_)), "{failed:?}");
+    connection.close().await;
+}
+
+async fn works_with_files(server: &Server, stops: Vec<Stop>) {
+    let connection = connect(&server.route(stops), &server.trust(), |_| ())
+        .await
+        .unwrap();
+    let files = open_files(&connection).await.unwrap();
+    let here = tempfile::tempdir().unwrap();
+    let there = files.resolve(&here.path().display().to_string()).await.unwrap();
+
+    // Upload, list, download: the bytes come back unchanged.
+    let original: Vec<u8> = (0..3_000_000u32).map(|i| (i * 7 % 251) as u8).collect();
+    let local = here.path().join("original");
+    fs::write(&local, &original).unwrap();
+    let folder = join(&there, "inbox");
+    files.make_folder(&folder).await.unwrap();
+    let mut last = (0, 0);
+    files
+        .upload(&local, &join(&folder, "data.bin"), |done, total| {
+            last = (done, total)
+        })
+        .await
+        .unwrap();
+    assert_eq!(last, (3_000_000, 3_000_000));
+    let listed = files.list(&there).await.unwrap();
+    assert_eq!(listed[0].name, "inbox");
+    assert_eq!(listed[0].kind, EntryKind::Folder);
+    let inside = files.list(&folder).await.unwrap();
+    assert_eq!((inside[0].name.as_str(), inside[0].size), ("data.bin", 3_000_000));
+    let back = here.path().join("back");
+    files
+        .download(&join(&folder, "data.bin"), &back, |_, _| ())
+        .await
+        .unwrap();
+    assert_eq!(fs::read(&back).unwrap(), original);
+    assert!(!here.path().join("back.ornith-part").exists());
+
+    // Rename refuses to replace, then works; delete removes a whole folder.
+    files
+        .upload(&local, &join(&folder, "other.bin"), |_, _| ())
+        .await
+        .unwrap();
+    let taken = files
+        .rename(&join(&folder, "data.bin"), &join(&folder, "other.bin"))
+        .await;
+    assert!(matches!(taken, Err(Error::Files(_))), "{taken:?}");
+    files
+        .rename(&join(&folder, "data.bin"), &join(&folder, "renamed.bin"))
+        .await
+        .unwrap();
+    assert!(files.exists(&join(&folder, "renamed.bin")).await.unwrap());
+    files.make_folder(&join(&folder, "deeper")).await.unwrap();
+    files.delete(&folder).await.unwrap();
+    assert!(!files.exists(&folder).await.unwrap());
+
+    let missing = files.list(&join(&there, "nowhere")).await.err().unwrap();
+    assert_eq!(missing.to_string(), "it does not exist");
+    files.close().await;
+    connection.close().await;
+}
+
+#[tokio::test]
+async fn files_directly() {
+    let server = Server::start();
+    works_with_files(&server, vec![]).await;
+}
+
+#[tokio::test]
+async fn files_through_a_proxy_then_a_tunnel_then_a_jump_host() {
+    let server = Server::start();
+    let tunnel = tunnel(server.port, false).await;
+    let stops = vec![
+        Stop::Socks5 {
+            host: "127.0.0.1".into(),
+            port: socks_proxy().await,
+        },
+        Stop::LocalTunnel {
+            port: tunnel,
+            token: None,
+        },
+        Stop::Jump(server.endpoint()),
+    ];
+    works_with_files(&server, stops).await;
+}
+
+/// The 1 GB upload from the milestone. Slow, so it runs only when asked:
+/// `cargo test -p ornith-ssh --test live -- --ignored --nocapture`
+#[tokio::test]
+#[ignore]
+async fn uploads_one_gigabyte() {
+    let server = Server::start();
+    let connection = connect(&server.route(vec![]), &server.trust(), |_| ())
+        .await
+        .unwrap();
+    let files = open_files(&connection).await.unwrap();
+    let here = tempfile::tempdir().unwrap();
+    let local = here.path().join("big");
+    let file = fs::File::create(&local).unwrap();
+    file.set_len(1 << 30).unwrap();
+    let started = Instant::now();
+    let there = join(&here.path().display().to_string(), "big.copy");
+    files.upload(&local, &there, |_, _| ()).await.unwrap();
+    let took = started.elapsed();
+    eprintln!(
+        "1 GiB uploaded in {took:?}, {:.0} MB/s",
+        (1u64 << 30) as f64 / 1e6 / took.as_secs_f64()
+    );
+    assert_eq!(fs::metadata(&there).unwrap().len(), 1 << 30);
     connection.close().await;
 }

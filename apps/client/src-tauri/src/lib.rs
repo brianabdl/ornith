@@ -1,3 +1,4 @@
+mod files;
 mod model;
 mod plan;
 mod problem;
@@ -19,6 +20,7 @@ use tauri::{Manager, State};
 struct App {
     hosts: Mutex<HostStore>,
     snippets: Mutex<SnippetStore>,
+    browsers: Arc<files::Browsers>,
     trust: Arc<TrustStore>,
     secrets: Mutex<Secrets>,
     sessions: Sessions,
@@ -218,17 +220,77 @@ async fn open_session(
         }
     }
 
-    let sessions = app.sessions.clone();
+    let connection = Arc::new(connection);
+    app.browsers.add(&session, connection.clone());
+    let (sessions, browsers) = (app.sessions.clone(), app.browsers.clone());
     tauri::async_runtime::spawn(async move {
         let draw = |bytes| {
             let _ = output.send(InvokeResponseBody::Raw(bytes));
         };
         let code = sessions::run(&live, connection, reader, writer, inbox, draw).await;
         drop(running);
+        browsers.remove(&session);
         sessions.close(&session);
         let _ = ended.send(Ended { code });
     });
     Ok(forwarding)
+}
+
+#[tauri::command]
+async fn list_files(app: Ornith<'_>, session: String, path: String) -> Result<files::Listing, Problem> {
+    files::list(&app.browsers, &session, &path).await
+}
+
+#[tauri::command]
+async fn make_folder(app: Ornith<'_>, session: String, path: String) -> Result<(), Problem> {
+    let browser = app.browsers.files(&session).await?;
+    browser
+        .get()
+        .make_folder(&path)
+        .await
+        .map_err(files::failed("make the folder"))
+}
+
+#[tauri::command]
+async fn rename_file(app: Ornith<'_>, session: String, from: String, to: String) -> Result<(), Problem> {
+    let browser = app.browsers.files(&session).await?;
+    browser
+        .get()
+        .rename(&from, &to)
+        .await
+        .map_err(files::failed("rename it"))
+}
+
+#[tauri::command]
+async fn delete_file(app: Ornith<'_>, session: String, path: String) -> Result<(), Problem> {
+    let browser = app.browsers.files(&session).await?;
+    browser
+        .get()
+        .delete(&path)
+        .await
+        .map_err(files::failed("delete it"))
+}
+
+#[tauri::command]
+async fn upload_file(
+    app: Ornith<'_>,
+    session: String,
+    local: std::path::PathBuf,
+    folder: String,
+    progress: Channel<files::Progress>,
+) -> Result<String, Problem> {
+    files::upload(&app.browsers, &session, local, &folder, progress).await
+}
+
+#[tauri::command]
+async fn download_file(
+    app: Ornith<'_>,
+    session: String,
+    remote: String,
+    local: std::path::PathBuf,
+    progress: Channel<files::Progress>,
+) -> Result<(), Problem> {
+    files::download(&app.browsers, &session, &remote, local, progress).await
 }
 
 /// How a saved forward went when its session opened.
@@ -319,12 +381,14 @@ fn new_id() -> String {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data = app.path().app_data_dir()?;
             let system = std::env::home_dir().map(|home| home.join(".ssh/known_hosts"));
             app.manage(App {
                 hosts: Mutex::new(HostStore::open(data.join("hosts.json"))?),
                 snippets: Mutex::new(SnippetStore::open(data.join("snippets.json"))?),
+                browsers: Arc::default(),
                 trust: Arc::new(TrustStore::new(data.join("known_hosts"), system)),
                 secrets: Mutex::default(),
                 sessions: Sessions::default(),
@@ -343,6 +407,12 @@ pub fn run() {
             save_snippet,
             delete_snippet,
             open_session,
+            list_files,
+            make_folder,
+            rename_file,
+            delete_file,
+            upload_file,
+            download_file,
             type_text,
             resize,
             drawn,

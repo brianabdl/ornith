@@ -13,6 +13,13 @@ const shapes = {
   terminal: <path d="m3 4 4 4-4 4M8.500 12H13" />,
   snippet: <><rect x="2.500" y="2.500" width="11" height="11" rx="1.500" /><path d="m5 6 2 2-2 2M8.500 10H11" /></>,
   up: <path d="M8 13V3M4 7l4-4 4 4" />,
+  folder: <path d="M2 4.500A1.500 1.500 0 0 1 3.500 3h2.800l1.400 1.600h4.800A1.500 1.500 0 0 1 14 6.100v5.400a1.500 1.500 0 0 1-1.500 1.500h-9A1.500 1.500 0 0 1 2 11.500z" />,
+  file: <><path d="M4 2.500h5l3 3v8H4z" /><path d="M9 2.500v3h3" /></>,
+  download: <path d="M8 2.500v8M4.500 7.500 8 11l3.500-3.500M3 13.500h10" />,
+  upload: <path d="M8 11V3M4.500 6.500 8 3l3.500 3.500M3 13.500h10" />,
+  refresh: <path d="M13 8a5 5 0 1 1-1.500-3.600M13 2.500V5h-2.500" />,
+  rename: <path d="M3 13h3l7-7-3-3-7 7zM9 4l3 3" />,
+  trash: <path d="M3 4.500h10M6.500 4.500V3h3v1.500M4.500 4.500l.600 9h5.800l.600-9" />,
   down: <path d="M8 3v10M4 9l4 4 4-4" />,
 };
 export type IconName = keyof typeof shapes;

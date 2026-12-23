@@ -45,7 +45,7 @@ export async function launch({ app, hosts, sshdOptions = [], data = undefined })
     join(dir, "sshd"),
     [
       `Port ${port}`, "ListenAddress 127.0.0.1", `HostKey ${hostKey}`, `AuthorizedKeysFile ${join(dir, "allowed")}`,
-      "PasswordAuthentication no", "KbdInteractiveAuthentication no", "StrictModes no", "PidFile none", "UsePAM no",
+      "PasswordAuthentication no", "KbdInteractiveAuthentication no", "StrictModes no", "PidFile none", "UsePAM no", "Subsystem sftp internal-sftp",
       ...sshdOptions, "",
     ].join("\n"),
   );

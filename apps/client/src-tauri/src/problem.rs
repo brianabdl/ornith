@@ -116,6 +116,7 @@ impl Problem {
                 "Another program may be using that port. Pick another one.",
             ),
             Error::Forward(e) => Self::new("A forwarded connection failed", e.to_string()),
+            Error::Files(e) => Self::new("A file transfer failed", e),
         };
         Self {
             stop: Some(stop),

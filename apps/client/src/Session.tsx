@@ -6,6 +6,7 @@ import { Terminal } from "@xterm/xterm";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "./api";
 import { PasteDialog, SecretDialog, TrustDialog } from "./dialogs";
+import { Files } from "./Files";
 import type { Result } from "./Hosts";
 import { Icon } from "./icons";
 import { hops } from "./route";
@@ -44,6 +45,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
   const [problem, setProblem] = useState<api.Problem | null>(null);
   const [pasting, setPasting] = useState<string | null>(null);
   const [forwards, setForwards] = useState<api.Forwarding[]>([]);
+  const [files, setFiles] = useState(false);
   const guarded = useRef(false);
   guarded.current = host.group === "production";
   const report = useRef({ onResult, onState, onClose, onPaster });
@@ -181,6 +183,7 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
 
   return (
     <div className="session" hidden={!visible}>
+      <div className="session-body">
       <div className={`screen ${host.group}`}>
         <div ref={box} className="terminal" />
         {state === "connecting" && (
@@ -209,6 +212,10 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
           <div className="ended" role="alert"><b>{problem.title}</b><button type="button" className="bare" onClick={onClose}>Close tab</button><button type="button" className="main" autoFocus onClick={connect}>Reconnect</button></div>
         )}
       </div>
+      {files && state === "live" && (
+        <Files session={live.current} production={host.group === "production"} onClose={() => { setFiles(false); term.current?.focus(); }} />
+      )}
+      </div>
       <footer className="route-bar" aria-label="Route">
         <span><Icon name="device" size={14} /><b>This device</b></span>
         {path.map((h, i) => (
@@ -223,6 +230,11 @@ export function Session({ host, hosts, visible, onResult, onState, onClose, onPa
           </span>
         ))}
         {host.group === "production" && <span className="env dot production">Production</span>}
+        {state === "live" && (
+          <button type="button" className={`files-toggle ${files ? "on" : ""}`} aria-pressed={files} onClick={() => setFiles((f) => !f)}>
+            <Icon name="folder" size={14} />Files
+          </button>
+        )}
       </footer>
       {visible && pasting !== null && (
         <PasteDialog

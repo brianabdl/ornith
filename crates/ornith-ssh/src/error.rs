@@ -36,6 +36,8 @@ pub enum Error {
     Trust(std::io::Error),
     #[error("could not listen on {0}")]
     ForwardRefused(String),
+    #[error("{0}")]
+    Files(String),
     #[error("a forwarded connection failed: {0}")]
     Forward(#[from] std::io::Error),
 }

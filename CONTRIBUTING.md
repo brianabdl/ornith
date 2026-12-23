@@ -57,12 +57,20 @@ npm run test:paste
 npm run test:quick
 npm run test:snippets
 npm run test:forwards
+npm run test:files
 ```
 
 `test:paste` checks that several lines pasted into a production host ask first.
 `test:quick` checks that an address typed in the palette connects without saving a host.
 `test:snippets` checks that a saved command survives a restart and pastes without running.
 `test:forwards` checks that local, remote and SOCKS forwards start with a session and carry traffic.
+`test:files` checks browsing, new folders, rename, delete, upload and download in the file panel.
+
+The 1 GB upload from the M2 plan is slow, so it runs only when asked:
+
+```sh
+cargo test --release -p ornith-ssh --test live uploads_one_gigabyte -- --ignored --nocapture
+```
 
 `npm run screenshots` retakes the images in `docs/screenshots` the same way.
 

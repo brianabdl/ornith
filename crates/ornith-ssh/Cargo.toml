@@ -11,6 +11,7 @@ publish.workspace = true
 [dependencies]
 ornith-route.workspace = true
 russh.workspace = true
+russh-sftp.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 

@@ -73,7 +73,7 @@ impl Session {
 /// Returns the exit code, when the server gave one.
 pub async fn run(
     session: &Session,
-    connection: Connection,
+    connection: Arc<Connection>,
     mut reader: ShellReader,
     writer: ShellWriter,
     mut inbox: Inbox,

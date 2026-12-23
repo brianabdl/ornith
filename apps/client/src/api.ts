@@ -130,3 +130,29 @@ export function quickHost(text: string): Host | null {
     signIn: { type: "automatic" }, route: [], onConnect: "", forwards: [],
   };
 }
+
+export interface FileEntry {
+  name: string;
+  kind: "folder" | "file" | "link" | "other";
+  size: number;
+  /** Seconds since 1970. */
+  modified: number | null;
+}
+export interface Listing {
+  path: string;
+  entries: FileEntry[];
+}
+export interface Transferred {
+  done: number;
+  total: number;
+}
+/** `path` empty means the user's home folder. */
+export const listFiles = (session: string, path: string) => invoke<Listing>("list_files", { session, path });
+export const makeFolder = (session: string, path: string) => invoke<void>("make_folder", { session, path });
+export const renameFile = (session: string, from: string, to: string) => invoke<void>("rename_file", { session, from, to });
+export const deleteFile = (session: string, path: string) => invoke<void>("delete_file", { session, path });
+export const uploadFile = (session: string, local: string, folder: string, onProgress: (p: Transferred) => void) =>
+  invoke<string>("upload_file", { session, local, folder, progress: channel(onProgress) });
+export const downloadFile = (session: string, remote: string, local: string, onProgress: (p: Transferred) => void) =>
+  invoke<void>("download_file", { session, remote, local, progress: channel(onProgress) });
+export const joinPath = (folder: string, name: string) => (folder.endsWith("/") ? folder + name : `${folder}/${name}`);

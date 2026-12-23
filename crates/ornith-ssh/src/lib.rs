@@ -2,12 +2,14 @@
 
 mod connect;
 mod error;
+mod files;
 mod forward;
 mod shell;
 mod trust;
 
 pub use connect::{Connection, Progress, connect};
 pub use error::Error;
+pub use files::{Entry, EntryKind, Files, join, open_files};
 pub use forward::{Forward, Kind as ForwardKind, forward};
 pub use ornith_route::{RouteError, ServiceToken};
 pub use shell::{Output, ShellReader, ShellWriter, open_shell};
