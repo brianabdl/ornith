@@ -233,7 +233,7 @@ helpers, then larger features, and last the work that needs outside setup.
 | Port forwards | FWD-1 | Done | Local, remote and SOCKS forwards carry traffic in tests against OpenSSH, and listen on `127.0.0.1` unless changed |
 | Files | FILE-1 | Done | Browse, upload, download, rename and delete work over every kind of route in tests, and a 1 GB upload completes |
 | Route editor | ROUTE-7 | Done | A route is built by dragging stops, and each stop can be tested on its own |
-| Cloudflare browser sign-in | ROUTE-8 | Not started | The owner reaches a host behind Cloudflare Access after signing in through the browser, with no service token |
+| Cloudflare browser sign-in | ROUTE-8 | Waiting on owner | The owner reaches a host behind Cloudflare Access after signing in through the browser, with no service token |
 | Split panes and search | SES-5 | Done | Two panes in one tab work side by side, and search finds text in one million lines |
 
 **Known now**
@@ -242,7 +242,14 @@ helpers, then larger features, and last the work that needs outside setup.
   8 Dec 2026, not archived, no published security advisories. File pickers come from
   the official Tauri dialog plugin.
 - Browser sign-in needs a host behind Cloudflare Access. The owner's tunnel has no
-  Access policy yet; one has to be added before that item can be checked.
+  Access policy yet; one has to be added before that item can be built and checked.
+  It is not built against a stand-in, because the stand-in would only repeat our
+  guesses about a service that publishes no spec.
+- How `cloudflared` signs in, read from its source (Apache-2.0): a `HEAD` request with
+  a metadata header returns a signed JWT naming the Access application, checked
+  against the account's public keys; the browser opens `/cdn-cgi/access/cli` with a
+  NaCl box public key; the app polls `login.cloudflareaccess.org/transfer/<key>`,
+  decrypts the reply and sends the token in a `Cf-Access-Token` header.
 - The route editor keeps the saved format, so routes saved before it open unchanged.
 
 ### M3 to M6
