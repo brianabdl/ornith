@@ -185,7 +185,7 @@ Done only when its check passes and the work is on `main`.
 
 | Milestone | Outcome | Status |
 |---|---|---|
-| M1 Connect | Reach a real server from the app, over any route | In progress |
+| M1 Connect | Reach a real server from the app, over any route | Done |
 | M2 Work | Route editor, files, forwards and snippets | Not started |
 | M3 Protect | Encrypted vault and export | Not started |
 | M4 Release | Signed desktop installers with updates | Not started |
@@ -211,7 +211,6 @@ Done only when its check passes and the work is on `main`.
 - A real Cloudflare Tunnel works without `cloudflared`: sign-in in 0.9 to 1.1 s once the
   tunnel is warm, against 2.5 to 3.6 s for OpenSSH through `cloudflared`. The first
   connection of the day took 5.3 s. Automated tests still use a local stand-in.
-- M1 closes when the owner connects through the tunnel from the app itself.
 - `npm run test:window` measures the built app on the owner's machine against a local
   OpenSSH server: start 0.46 to 0.70 s, typing delay 3 to 4 ms, one million lines in
   1.3 to 1.4 s, longest frame gap 35 to 89 ms. The higher figures came while the
@@ -300,6 +299,7 @@ Newest first. Each entry says what changed and how it was checked.
 
 | Date | Change | Checked by | Checkpoint |
 |---|---|---|---|
+| 23 Dec 2026 | M1 done: the owner connected to his server through his Cloudflare Tunnel from the app | Used by hand: the route bar showed Cloudflare 522 ms and the server 647 ms, and the shell worked | `checkpoint/m1-connect` |
 | 23 Dec 2026 | Real Cloudflare Tunnel check: the route library reached the owner's server through his tunnel, without `cloudflared` and without an Access token | A program using the app's connection code signed in with the SSH agent, opened a shell and ran commands in it; the host key matched `~/.ssh/known_hosts` and the key OpenSSH saw through `cloudflared` | |
 | 23 Dec 2026 | Public repository: license, CI on Linux, Windows and macOS, release builds from tags, screenshots, contribution and security guides | `.deb`, `.rpm` and AppImage built and started on the owner's machine; CI results on GitHub | |
 | 23 Dec 2026 | Fixed: one million lines froze the window for up to 120 ms at the start, because output went out in hundreds of tiny pieces. While the window is busy drawing, output now waits to be sent in larger pieces | `npm run test:window`: longest frame gap 35 to 46 ms, was 94 to 126 ms; typing delay unchanged at 3 ms | |
