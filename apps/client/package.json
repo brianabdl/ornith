@@ -25,7 +25,7 @@
     "screenshots": "node tests/screenshots.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.0",
     "@fontsource/spline-sans-mono": "^5.3.1",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
